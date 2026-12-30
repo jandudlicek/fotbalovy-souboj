@@ -1,0 +1,33 @@
+<!doctype html><html lang="cs"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#06142d"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Fotbalový souboj</title><meta name="application-name" content="Fotbalový souboj"><meta name="apple-mobile-web-app-title" content="Fotbalový souboj"><link rel="manifest" href="./app.webmanifest?v=11"><link rel="preload" as="image" href="mice.webp"><link rel="stylesheet" href="style.css?v=13"><link rel="stylesheet" href="turnaj.css">
+<body>
+<svg style="position:absolute;width:0;height:0"><defs>
+<symbol id="ball" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14"/><path d="M10 3l6 4 6-4M2 14l6 3-1 8m18 0-1-8 6-3M11 29l5-5 5 5M16 7v5m-8 5 5-2m6 0 5 2m-8 7v-5M16 12l4 3-2 5h-5l-1-5z"/></symbol>
+<symbol id="sound" viewBox="0 0 32 32"><path d="M4 12h6l8-7v22l-8-7H4zM22 11q5 5 0 10m4-15q9 10 0 20"/></symbol>
+<symbol id="sun" viewBox="0 0 32 32"><circle cx="16" cy="16" r="7"/><path d="M16 1v4m0 22v4M1 16h4m22 0h4M5 5l3 3m16 16 3 3M5 27l3-3M24 8l3-3"/></symbol>
+<symbol id="rain" viewBox="0 0 32 32"><path d="M7 20a6 6 0 010-12 9 9 0 0117 3 5 5 0 010 10M13 18l-4 9m11-9-5 12m9-7-2 5"/></symbol>
+<symbol id="wind" viewBox="0 0 32 32"><path d="M3 11h13a4 4 0 10-4-4M1 16h24a4 4 0 10-4-4M5 21h13a4 4 0 11-4 4"/></symbol>
+<symbol id="full" viewBox="0 0 32 32"><path d="M5 12V5h7m8 0h7v7m0 8v7h-7m-8 0H5v-7"/></symbol>
+<symbol id="cupIcon" viewBox="0 0 32 32"><path d="M8 4h16v6c0 6-3 10-8 10s-8-4-8-10zM8 7H3c0 6 2 9 8 10M24 7h5c0 6-2 9-8 10M16 20v5m-6 3h12M13 25h6"/></symbol>
+<symbol id="mute" viewBox="0 0 32 32"><path d="M4 12h6l8-7v22l-8-7H4zM22 12l8 8m0-8-8 8"/></symbol>
+<symbol id="house" viewBox="0 0 32 32"><path d="m3 15 13-11 13 11M7 12v15h6v-8h6v8h6V12"/></symbol>
+</defs></svg>
+<div id="stage"><main id="menu">
+<header><button class="round" id="help" aria-label="Jak hrát">?</button><button class="round" id="install" title="Nainstalovat hru" aria-label="Nainstalovat hru"><svg viewBox="0 0 32 32"><path d="M16 3v17m-7-7 7 7 7-7M5 21v6h22v-6"/></svg></button><div><h1>Fotbalový souboj</h1><b>1 NA 1</b></div><div class="tools"><button class="round" id="audio" aria-label="Zvuk" aria-pressed="false" title="Zapnout zvuk"><svg><use href="#mute"/></svg></button><button class="round" id="expand" aria-label="Celá obrazovka"><svg><use href="#full"/></svg></button></div></header>
+<section id="duel"><article><button class="prev" aria-label="Předchozí hráč">‹</button><button class="card"></button><button class="next" aria-label="Další hráč">›</button></article>
+<div class="matchup">
+ <strong>VS</strong>
+ <button id="chooseBall" type="button" aria-haspopup="dialog" title="Vybrat míč">
+  <i class="ballArt" aria-hidden="true"></i>
+  <span class="ballCaption"><span id="ballName">Klasika</span><small>VYBRAT MÍČ ▾</small></span>
+ </button>
+</div>
+<article><button class="prev" aria-label="Předchozí soupeř">‹</button><button class="card"></button><button class="next" aria-label="Další soupeř">›</button></article></section>
+<section id="settings"><div>Obtížnost<div id="level"><button>Lehká</button><button>Střední</button><button>Těžká</button></div></div><div>Počasí<div id="weather"><button><svg><use href="#sun"/></svg>Jasno</button><button><svg><use href="#wind"/></svg>Vítr</button><button><svg><use href="#rain"/></svg>Déšť</button></div></div><div>Povrch<div id="surface"><button>Tráva</button><button>Led</button></div></div><div>Zápas<div><button id="rules" aria-haspopup="dialog">Do 5 gólů</button></div></div></section>
+<div class="modes"><button class="play" id="start"><svg><use href="#ball"/></svg>HRÁT ZÁPAS</button><button class="play gold" id="openCup"><svg><use href="#cupIcon"/></svg><span>TURNAJ</span></button></div><footer id="hint"></footer></main>
+<div id="cup" hidden></div>
+<section id="game" hidden><div id="field"><canvas width="1800" height="900"></canvas><div id="score"></div><button id="pause" class="round" aria-label="Pauza"><svg aria-hidden="true" viewBox="0 0 24 24" style="width:60%;height:60%"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="3"/></svg></button><div id="pad"><button aria-label="Doleva"><svg viewBox="0 0 32 32"><path stroke-width="4" d="M27 16H5M15 6L5 16L15 26"/></svg></button><button aria-label="Doprava"><svg viewBox="0 0 32 32"><path stroke-width="4" d="M5 16H27M17 6L27 16L17 26"/></svg></button><button aria-label="Výskok"><svg viewBox="0 0 32 32"><path stroke-width="4" d="M16 27V5M6 15L16 5L26 15"/></svg></button><button aria-label="Střela"><svg><use href="#ball"/></svg></button></div><button id="wide" class="round" aria-label="Celá obrazovka"><svg><use href="#full"/></svg></button><div id="legInfo" hidden></div><div id="banner"></div></div><div id="apron" aria-hidden="true"></div></section>
+</div><dialog aria-labelledby="dialogTitle"><button id="close" class="round" aria-label="Zavřít">×</button><h2 id="dialogTitle"></h2><div id="content"></div></dialog>
+<script src="portrety.js"></script>
+<script src="turnaj.js"></script>
+<script src="hra.js?v=13"></script>
+<script src="pohar.js"></script></body></html>
