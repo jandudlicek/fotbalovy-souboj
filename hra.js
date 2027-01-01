@@ -11,9 +11,6 @@ function orient(){
  document.documentElement.classList.toggle('turned',turned)
 }
 orient();
-function localPoint(e){
- return turned?{x:e.clientY,y:innerWidth-e.clientX}:{x:e.clientX,y:e.clientY}
-}
 const heads=squad.map(item=>{
  const img=new Image();
  const bytes=Uint8Array.from(atob(item.url.split(',')[1]),ch=>ch.charCodeAt(0));
@@ -21,6 +18,8 @@ const heads=squad.map(item=>{
  return img
 });
 document.body.classList.toggle('touch',touch);
+// Convertible notebooks may report touch support with a mouse as primary input.
+document.body.classList.toggle('desktop',!touch||matchMedia('(pointer:fine) and (hover:hover)').matches);
 const selected=[0,4],dialog=$('dialog'),canvas=$('canvas'),ctx=canvas.getContext('2d');
 let level=1,wind=false,rain=false,rule=5,ticks=0,sound=false,ac,phase='menu',paused=false;
 function beep(f=440,t=.1,end=f){
@@ -107,6 +106,9 @@ function arenaPicker(map,isRoof){
 }
 function settings(){
  Scenery.select(surface);
+ const precipitation=$('#weather button:last-child');
+ precipitation.querySelector('use').setAttribute('href',ice?'#snow':'#rain');
+ precipitation.lastChild.textContent=ice?'Sníh':'Déšť';
  $('#terrain').textContent=surfaces[surface][0]+' ▾';
  $('#roof').textContent=roofs[roof][0]+' ▾';
  $('#terrain').style.color=surfaces[surface][2];
@@ -201,13 +203,20 @@ async function promptInstall(){
  }catch{if(!installed)installGuide()}
 }
 install.onclick=promptInstall;
-$('#help').onclick=()=>show('Jak hrát','<p>Začínáš vlevo a útočíš doprava. Při hře na čas si v poločase vyměníte strany. Po čtyřech sekundách sevření mezi hráči míč praskne a dostanete nový. Vyhrává první hráč s vybraným počtem gólů nebo hráč s vyšším skóre po uplynutí času. Počítá se jen čistý čas hry. V samostatném zápase může být remíza. V turnaji se při remíze hraje na zlatý gól. Můžeš couvnout až do branky. Gól platí, až když celý míč překročí čáru pod břevnem. Hlavičkuješ automaticky při kontaktu s míčem. Výskok dodá úderu sílu.</p><p>Šipky ← → nebo A a D pro pohyb, ↑ nebo W pro skok, mezerník nebo ↓ pro střelu. Esc pozastaví hru.</p><p>Na dotykové obrazovce drž šipky pro běh. Vpravo je skok a tlačítko s míčem.</p><p>Krátce ťukni pro běžný kop. Pro silnější střelu podrž tlačítko a pusť ho, když je míč u nohy. Zlatý ukazatel nad hráčem znamená plnou sílu.</p><p>Na ledu se pomaleji rozbíháš a déle brzdíš. Míč po dopadu víc klouže a méně skáče. Vítr stáčí míč. V dešti víc kloužeš a míč méně skáče. Oba vlivy můžeš kombinovat.</p>');
+$('#help').onclick=()=>show('Jak hrát','<p>Začínáš vlevo a útočíš doprava. Při hře na čas si v poločase vyměníte strany. Po čtyřech sekundách sevření mezi hráči míč praskne a dostanete nový. Vyhrává první hráč s vybraným počtem gólů nebo hráč s vyšším skóre po uplynutí času. Počítá se jen čistý čas hry. V samostatném zápase může být remíza. V turnaji se při remíze hraje na zlatý gól. Můžeš couvnout až do branky. Gól platí, až když celý míč překročí čáru pod břevnem. Hlavičkuješ automaticky při kontaktu s míčem. Výskok dodá úderu sílu.</p><p>Šipky ← → nebo A a D pro pohyb, ↑ nebo W pro skok, mezerník nebo ↓ pro střelu. Esc pozastaví hru.</p><p>Na dotykové obrazovce drž šipky pro běh. Vpravo je skok a tlačítko s míčem.</p><p>Krátce ťukni pro běžný kop. Pro silnější střelu podrž tlačítko a pusť ho, když je míč u nohy. Zlatý ukazatel nad hráčem znamená plnou sílu.</p><p>Na ledu se pomaleji rozbíháš a déle brzdíš. Míč po dopadu víc klouže a méně skáče. Vítr stáčí míč. Na ledu se místo deště zobrazí sníh. V dešti víc kloužeš a míč méně skáče. Oba vlivy můžeš kombinovat.</p>');
+function syncPauseAudio(){
+ const button=$('#pauseAudio');
+ if(!button)return;
+ button.title=$('#audio').title;
+ button.setAttribute('aria-pressed',String(sound));
+ button.querySelector('use').setAttribute('href',sound?'#sound':'#mute')
+}
 function toggleSound(){
  sound=!sound;
  $('#audio use').setAttribute('href',sound?'#sound':'#mute');
  $('#audio').title=sound?'Vypnout zvuk':'Zapnout zvuk';
  $('#audio').setAttribute('aria-pressed',String(sound));
- if($('#pauseAudio'))$('#pauseAudio').textContent=$('#audio').title;
+ syncPauseAudio();
  if(sound){if(ac?.state==='suspended')ac.resume();beep()}
  else if(ac?.state==='running')ac.suspend()
 }
@@ -291,7 +300,8 @@ buttons.forEach((b,k)=>{
  if(k<2)b.onpointermove=e=>{
   const p=pointers.get(e.pointerId);
   if(!p)return;
-  const x=localPoint(e).x;
+  const rect=$('#field').getBoundingClientRect();
+  const x=turned?e.clientY-rect.top:e.clientX-rect.left;
   const mid=(buttons[0].offsetLeft+buttons[0].offsetWidth+buttons[1].offsetLeft)/2+$('#pad').offsetLeft;
   const dir=x<mid-2?0:x>mid+2?1:p.k;
   if(p.k!==dir){p.k=dir;buttons.slice(0,2).forEach((btn,i)=>btn.classList.toggle('pressed',[...pointers.values()].some(t=>t.k===i)))}
@@ -308,11 +318,12 @@ onpointercancel=e=>release(e,true);
 document.addEventListener('lostpointercapture',e=>release(e,true));
 function pause(){
  if(paused||phase==='menu'||phase==='end')return;
- paused=true;clear();show('Pauza','<p>'+$('#hint').textContent+'</p><button id="resume">Pokračovat</button><button class="secondary" id="pauseAudio">'+$('#audio').title+'</button><button class="secondary" id="back">Do menu</button>');
+ paused=true;clear();show('Pauza','<p>'+$('#hint').textContent+'</p><button id="resume">Pokračovat</button><button class="secondary" id="pauseAudio" aria-label="Zvuk"><svg aria-hidden="true"><use href="#mute"/></svg></button><button class="secondary" id="back">Menu</button>');
  $('#resume').onclick=()=>dialog.close();
+ syncPauseAudio();
  $('#pauseAudio').onclick=toggleSound;
  if(cupMatch){
-  $('#back').textContent='Opustit zápas';
+
   $('#back').onclick=()=>{
    show('Opustit zápas?','<p>Dosavadní výsledky zůstanou uložené. Tento zápas začne příště od začátku.</p><button id="leave">Opustit zápas</button><button class="secondary" id="resume">Hrát dál</button>');
    $('#resume').onclick=()=>dialog.close();$('#leave').onclick=home
@@ -335,11 +346,11 @@ function resizePitch(){
  const before=turned;
  orient();
  if(before!==turned)clear();
- H=touch?818:750;
+ H=touch?818:798;
  const field=$('#field');
  const width=field.clientWidth||stage.clientWidth,height=field.clientHeight||stage.clientHeight;
  if(!width||!height)return;
- const next=clamp(Math.round(H*width/height),960,2650);
+ const next=clamp(Math.round(H*width/height),960,touch?2650:3400);
  if(players&&W!==next){
   for(const p of [...players,ball,anchor]){
    const edge=Math.min(p.x,W-p.x);
@@ -372,6 +383,7 @@ function hud(){
   const first=cupMatch.first;
   const sum=first?pairScore(first,cup.me).map((v,i)=>v+score[i]).join(' : '):'';
   leg.textContent=(sudden==='total'?'Zlatý gól o postup':roundTitle(cup))+(sum?'  ·  Celkem '+sum:'');
+  leg.textContent=leg.textContent.replace(' · ','\n');
   leg.classList.toggle('overtime',!!sudden)
  }
  $('#score').classList.toggle('overtime',!!sudden);
@@ -436,7 +448,7 @@ function finish(){
   }
   completeCupMatch(null);return
  }
- phase='end';clear();show(score[0]===score[1]?'Remíza':score[0]>score[1]?'Vítězství!':'Prohra', '<h2>'+short[selected[0]]+'　'+score.join(' : ')+'　'+short[selected[1]]+'</h2><button id="again">Odveta</button><button class="secondary" id="back">Do menu</button>');
+ phase='end';clear();show(score[0]===score[1]?'Remíza':score[0]>score[1]?'Vítězství!':'Prohra', '<h2>'+short[selected[0]]+'　'+score.join(' : ')+'　'+short[selected[1]]+'</h2><button id="again">Odveta</button><button class="secondary" id="back">Menu</button>');
  $('#again').onclick=start;$('#back').onclick=home
 }
 function grounded(p){return p.y>=floor-.1||p.onBar}
@@ -521,7 +533,7 @@ function keepUnderBar(p){
 }
 function halftime(){
  second=true;clear();serve();hud();timer=2.6;
- $('#banner').textContent='POLOČAS · ÚTOČÍŠ ←';
+ $('#banner').innerHTML='Poločas<small>změna stran</small>';
  beep(940,.32,1160)
 }
 function atHalf(){return rule<0&&!second&&ticks===-rule*60}
@@ -534,7 +546,7 @@ function checkPin(dt){
  pin=trapped?pin+dt:0;
  if(pin>=4-1e-8){
   clear();phase='burst';timer=.62;beep(470,.16,36);
-  $('#banner').textContent='MÍČ PRASKL!';
+  $('#banner').textContent='';
   return true
  }
  return false
@@ -566,11 +578,8 @@ function drawRoof(){
  const points=ceiling();
  c.save();c.beginPath();c.moveTo(0,0);
  for(const [x,y] of points)c.lineTo(x,y);
- c.lineTo(W,0);c.fillStyle='#041331b8';c.fill();
- c.beginPath();for(const [x,y] of points)c.lineTo(x,y);
- c.lineWidth=7;c.strokeStyle='#08304d';c.stroke();
- c.lineWidth=3;c.strokeStyle='#a1f4ff';c.stroke();
- c.setLineDash([12,36]);c.lineWidth=5;c.strokeStyle='#fff';c.stroke();c.restore()
+ c.lineTo(W,0);c.closePath();
+ c.globalAlpha=1;c.fillStyle='#000';c.fill();c.restore()
 }
 function drawBurst(){
  const t=1-timer/.62;
@@ -589,10 +598,37 @@ function tick(dt){
   if(phase!=='goal'){if(!ticks)finish();else if(atHalf())halftime()}
  }
 }
+// Sweep the soles across the top of the ball before the ordinary body
+// contacts. A landing transfers momentum to the ball and ends in a slide.
+function landOnBall(p,b,oldBallY){
+ const dx=p.x-b.x,offset=Math.abs(dx);
+ const supported=p.slideDir||0;
+ const top=Math.min(floor-R,b.y)-R-7;
+ if(p.onBar||offset>=54||p.y<top-(supported?10:2)||p.vy<0||
+    (!supported&&(p.prevY>oldBallY-R-7+2||p.prevY>=floor||p.vy<=0))){
+  p.slideDir=0;return false
+ }
+ const side=supported||(offset>3?Math.sign(dx):Math.sign(p.vx-b.vx)||-p.d);
+ const slip=Math.max(0,offset-30);
+ const contact=top+24-Math.sqrt(Math.max(0,24*24-slip*slip));
+ if(!supported&&p.y<contact-2){p.slideDir=0;return false}
+ if(!supported){
+  const force=clamp((p.vy-b.vy)*.22,85,198);
+  b.vx=clamp(b.vx*.57-side*force,-650,650);
+  b.vy=Math.max(0,b.vy*.35,p.vy*.46);
+  p.vx=side*Math.max(108,Math.min(310,p.vx*side));
+  p.slideDir=side
+ }
+ p.y=contact;p.vy=0;
+ // Do not let braking or a held arrow balance the player on the ball.
+ if(p.vx*side<106)p.vx=106*side;
+ if(b.y>=floor-R-1){b.y=floor-R;b.vy=0}
+ return true
+}
 function advance(dt){
  time+=dt;windX=wind?245*Math.sin(time*.91)+90*Math.sin(time*2.7):0;drift+=windX*dt*1.8;timer-=dt;queuedKick-=dt;queuedJump-=dt;
  if(phase==='burst'){
-  if(timer<=0){serve();$('#banner').textContent='NOVÝ MÍČ'}
+  if(timer<=0){serve();$('#banner').textContent=''}
   return
  }
  if(phase==='ready'){if(timer<=0){phase='play';$('#banner').textContent=''}return}
@@ -607,7 +643,7 @@ function advance(dt){
  const a=input(),b=ball;
  if(checkPin(dt))return;
  if(pin>0||Math.hypot(anchor.x-b.x,anchor.y-b.y)>33){quiet=0;anchor={...b}}
- else if((quiet+=dt)>3){serve();$('#banner').textContent='NOVÝ MÍČ';return}
+ else if((quiet+=dt)>3){serve();$('#banner').textContent='';return}
  consume();
  if(a[2])jump(players[0]);
  players.forEach((p,k)=>{
@@ -621,6 +657,7 @@ function advance(dt){
  let limit=(retreat?(ice?1.38:1.55):1)*(ice?(want?rain?940:1280:rain?530:740):rain?1550:3900)*dt;p.vx+=clamp(want-p.vx,-limit,limit);
  p.x=clamp(p.x+dt*p.vx,limitX,W-limitX);
  if(p.x===limitX||p.x===W-limitX)p.vx=0;
+ p.prevY=p.y;
  p.vy+=1710*physics.gravity*dt;p.y+=p.vy*dt;
  if(surface==='moon'&&p.y<160){p.y=160;p.vy=Math.max(0,p.vy)}
  if(p.y>=floor){
@@ -641,11 +678,13 @@ function advance(dt){
   b.x=(l.x+r.x)/2;b.y=floor-R;b.vx=b.vy=0;
   return
  }
+ const oldBallY=b.y;
  b.vx+=windX*dt;b.vy+=1290*physics.gravity*dt;
  if(physics.drag){b.vx*=1-physics.drag*dt;b.vy*=1-physics.drag*dt}
  b.x+=b.vx*dt;b.y+=b.vy*dt;b.angle+=b.vx*dt/32;
  if(goalFrame())return;
  for(let p of players){
+ if(landOnBall(p,b,oldBallY))continue;
  let dx=(b.x-p.x)*p.d,dy=p.y-b.y;
  if(!p.hit&&p.cd>.19&&(dx>=-13||(dx>=-57&&dy<55&&p.vy>0))&&dx<118&&dy<94&&dy>-18){
  p.hit=true;
@@ -693,14 +732,6 @@ function sidePanel(){
 }
 function behindGoal(k){
  goalSide(k);
- const white=ice?'#125391':'#ffffffec';
- c.save();c.translate(lineX,floor);c.transform(1,0,-.52,1,0,0);
- line(0,-65,0,101,5,white);
- for(const [w,h] of [[97,36],[204,59]]){
-  c.beginPath();c.moveTo(0,-h);c.lineTo(w,-h);c.lineTo(w,h);c.lineTo(0,h);c.strokeStyle=white;c.lineWidth=4;c.stroke()
- }
- c.beginPath();c.ellipse(204,0,42,26,0,-Math.PI/2,Math.PI/2);c.stroke();
- circle(149,0,5,white);c.restore();
  sidePanel();
  c.fillStyle=grad(bar,'#071c47bc','#08234760',floor-bar);c.fill();
  line(rearBase,floor,rearBase+16,floor-17,4,'#a8c0d7');
@@ -736,7 +767,7 @@ const skins=[['#d98a51','#8e4533'],['#ffbf86','#c77249'],['#a86042','#723322'],[
 function avatar(p,k){
  const dark='#05152d',color=k?'#ff7338':'#18dfff',light=k?'#ffcf6a':'#a7ffff',deep=k?'#b5271b':'#0756bf';
  shadow(p.x,50);c.save();c.translate(p.x,p.y);c.scale(p.d,1);
- let walk=!grounded(p)?.65:Math.sin(time*19)*Math.min(1,Math.abs(p.vx)/300),s=Math.max(0,Math.sin(clamp((.38-p.cd)/.26,0,1)*Math.PI));
+ let walk=p.slideDir?0:!grounded(p)?.65:Math.sin(time*19)*Math.min(1,Math.abs(p.vx)/300),s=Math.max(0,Math.sin(clamp((.38-p.cd)/.26,0,1)*Math.PI));
  for(let d of [-1,1]){
  c.save();c.translate(d*12,-37);c.rotate(-d*.49*walk-(d>0?s*1.52:0));
  line(0,0,0,27,17,dark);line(0,6,0,24,11,'white');line(0,13,0,16,11,color);
@@ -751,7 +782,7 @@ function avatar(p,k){
  c.lineWidth=3;c.strokeStyle='#07172f';c.fillStyle='#fff';
  const num=String(squad[id].number);
  c.strokeText(num,0,-35,32);c.fillText(num,0,-35,32);c.restore();
- c.translate(0,-95);c.rotate(p.vx*p.d/4700);
+ c.translate(0,-95);c.rotate(p.slideDir?-.12*p.slideDir*p.d:p.vx*p.d/4700);
  c.drawImage(head,-53,-52,106,104);
  c.restore()
 }
@@ -776,6 +807,29 @@ function football(){
  c.restore()
 }
 // Integrate wind displacement so particles follow gusts without teleporting.
+const drops=(()=>{
+ let seed=217;
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ return Array.from({length:3},(_,k)=>Array.from({length:512},()=>({
+  x:rand(),y:rand(),speed:620+k*190+rand()*225,len:9+k*5+rand()*8
+ })))
+})();
+function snowfall(){
+ const span=W+56,depth=renderH+28;
+ for(let k=0;k<3;k++){
+  c.beginPath();
+  const count=Math.min(512,Math.round(W*renderH/(9200+k*3500)));
+  for(let i=0;i<count;i++){
+   const d=drops[k][i],sway=Math.sin(time*(.8+d.x)+i)*13;
+   const u=d.x*span+drift*(.26+.1*k)+sway;
+   const x=(u%span+span)%span-28;
+   const y=(d.y*depth+time*(d.speed*.15+24*k))%depth-14;
+   const r=.8+k*.65+d.len*.023;
+   c.moveTo(x+r,y);c.arc(x,y,r,0,Math.PI*2)
+  }
+  c.fillStyle=['#def4ff91','#ecfaffc4','#ffffffed'][k];c.fill()
+ }
+}
 function weatherScene(){
  if(rain){
   c.fillStyle=grad(0,'#06122bb8','#19467542',renderH);c.fillRect(0,0,W,renderH);
@@ -795,20 +849,26 @@ function weatherScene(){
    c.bezierCurveTo(-length*.56,-11,-15,14,0,0);
    if(i%3===0)c.bezierCurveTo(17,-19,-16,-23,-10,-9);
    c.stroke();line(-length*.65,12,-16,12,1.8,streak);
-   if(i%2){c.translate(10,4);c.rotate(Math.sin(i+time*5));c.beginPath();c.ellipse(0,0,9,3.8,0,0,Math.PI*2);c.fillStyle=i%4===1?'#e7ff59':'#ffc658';c.fill()}
+   if(i%2&&!ice){c.translate(10,4);c.rotate(Math.sin(i+time*5));c.beginPath();c.ellipse(0,0,9,3.8,0,0,Math.PI*2);c.fillStyle=i%4===1?'#e7ff59':'#ffc658';c.fill()}
    c.restore()
   }
   c.restore()
  }
+ if(rain&&ice){snowfall();return}
  if(rain){
-  const slant=wind?windX*.055:3;
-  c.beginPath();
-  for(let i=0;i<260;i++){
-   const x=((i*379+drift*.51+time*105)%(W+60)+W+60)%(W+60)-30;
-   const y=(i*173+time*(810+i%7*63))%(renderH+36)-36;
-   c.moveTo(x,y);c.lineTo(x+slant,y+18+i%16)
+  // Positions and speeds are independent of pixel density and frame rate.
+  const span=W+80,dropHeight=renderH+40;
+  for(let layer=0;layer<3;layer++){
+   c.beginPath();
+   for(let i=0;i<Math.min(512,Math.round(W*renderH/12400));i++){
+    const d=drops[layer][i],vx=wind?windX*.92:64;
+    const u=d.x*span+(wind?drift*.51:time*64);
+    const x=(u%span+span)%span-40,y=(d.y*dropHeight+time*d.speed)%dropHeight-40;
+    c.moveTo(x,y);c.lineTo(x+d.len*vx/d.speed,y+d.len)
+   }
+   c.strokeStyle=['#c9e6ff47','#d6efff68','#e2f6ff87'][layer];
+   c.lineWidth=1+layer*.28;c.stroke()
   }
-  c.strokeStyle='#d0edff97';c.lineWidth=1.85;c.stroke();
   for(let i=0;i<43;i++){
    const f=(time*2.8+i*.23)%1,x=(i*413+Math.floor(time*2.8+i*.23)*97)%W,y=floor-63+i*37%197;
    c.beginPath();c.ellipse(x,y,1+12*f,1+2*f,0,0,Math.PI*2);c.strokeStyle='rgba(200,241,255,'+(.82-f*.8)+')';c.stroke()
@@ -817,7 +877,7 @@ function weatherScene(){
 }
 function weatherHud(){
  if(!wind&&!rain)return;
- const x=W/2,y=121;
+ const x=W/2,y=touch?137:126;
  c.save();c.translate(x,y);
  const width=wind&&rain?215:wind?148:107;
  box(-width/2,-21,width,42,18,'#041534e8');
@@ -832,15 +892,16 @@ function weatherHud(){
  if(rain){
   const x=wind?63:0;
   if(wind)line(29,-12,29,12,2,'#ffffff50');
-  c.fillStyle='#83e5ff';c.fillText('Déšť',x,8)
+  c.fillStyle='#83e5ff';c.fillText(ice?'Sníh':'Déšť',x,8)
  }
  c.restore()
 }
 function draw(){
  c.setTransform(canvas.width/W,0,0,canvas.height/renderH,0,0);c.lineCap='round';
  Scenery.paint(c,W,renderH,H,time,ball,activeRoof!=='flat',wind||rain,fieldPan);
- drawRoof();
- weatherScene();behindGoal(0);behindGoal(1);
+ weatherScene();
+ // Keep the entire ceiling opaque above all scenery and precipitation.
+ drawRoof();behindGoal(0);behindGoal(1);
  players.forEach(avatar);
  const strength=power();
  if(strength>0){
@@ -851,12 +912,12 @@ function draw(){
  }
  weatherHud();
  if(phase==='burst')drawBurst();else{
-  football();
+  if(phase!=='ready'||!$('#banner small'))football();
   if(pin>2){c.beginPath();c.arc(ball.x,ball.y,R+6,-Math.PI/2,-Math.PI/2+Math.PI*(pin-2));c.strokeStyle='#ffae36';c.lineWidth=5;c.stroke()}
  }
  frontGoal(0);frontGoal(1);
  const high=ball.y<116+fieldPan;
- $('#score').style.opacity=high&&Math.abs(ball.x-W/2)<285?'.22':'1';
+ $('#matchBar').style.opacity=high&&Math.abs(ball.x-W/2)<285?'.22':'1';
  $('#wide').style.opacity=high&&ball.x<145?'.22':'1';
  $('#pause').style.opacity=high&&ball.x>W-145?'.22':'1';
  for(let p of confetti)box(p.x,p.y,8,5,1,p.c)

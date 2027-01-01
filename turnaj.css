@@ -8,7 +8,6 @@ body{--gold:#ffda69}
 .name{font-size:3.18cqw}
 #score small{font:.56em B}
 #score.overtime small,.overtime{color:var(--gold)}
-#legInfo{position:absolute;bottom:5%;max-width:48%;text-align:center;font:clamp(13px,min(3.2cqh,2.4cqw),29px) B;letter-spacing:.03em;text-transform:uppercase;pointer-events:none;padding:.2em .8em;border-radius:.5em;background:#041533de}
 #banner{text-align:center;font-size:min(7.5cqw,12cqh)}
 #dialogTitle{padding:0 2em}
 dialog{max-width:96vw;padding:min(2%,24px);overscroll-behavior:contain}
@@ -139,3 +138,29 @@ article:last-child>button.random:not(.card){right:auto;left:6.52cqw}
 .touch article:last-child>button.random:not(.card){right:auto;left:7.55cqw}
 dialog:has(.grid) .grid{position:relative;max-height:calc(76 * var(--dvh));overflow-y:auto;overscroll-behavior:contain;padding:4px;scrollbar-color:#658cb6 #071935}
 .pick em{overflow-wrap:anywhere}
+/* Match controls use the field as their sizing reference. */
+#matchBar{position:absolute;top:1.55%;display:flex;align-items:center;gap:.32em;pointer-events:none;font-size:min(2.2cqw,3.8cqh)}
+#matchBar #score{position:static;font-size:1em}
+#legInfo{font:.77em/1.16 B;white-space:pre-line;text-align:center;padding:.5em .75em;background:#031533ec;border-radius:.65em;color:var(--gold);box-shadow:0 4px 12px #0005}
+#matchBar:has(#legInfo:not([hidden])){font-size:min(1.92cqw,3.75cqh)}
+.touch #matchBar{translate:0 var(--pan,0px)}
+.touch #matchBar #score{translate:none}
+#field :is(#pause,#wide){font-size:min(3cqw,5cqh)}
+#banner small{display:block;font:.39em/1.1 B;letter-spacing:.025em}
+#content #pauseAudio{padding:.35em .6em;vertical-align:middle}
+#content #pauseAudio svg{width:1.2em;height:1.2em}
+#content :is(#resume,#back){vertical-align:middle}
+dialog:has(#pauseAudio){max-width:min(94vw,780px);font-size:clamp(14px,2.25dvh,18px)}
+.turned dialog:has(#pauseAudio){max-width:min(94dvh,780px)}
+.arenaList [data-arena=ice] i{background:url(led.webp) center/cover}
+@media(min-width:950px) and (min-height:560px),(min-height:950px) and (min-width:560px) and (pointer:coarse){
+ #stage:has(#game:not([hidden])){background:radial-gradient(ellipse at center,#16304d,#020b19 86%)}
+ .touch:not(.desktop) #stage #game{margin:auto;border-radius:16px;box-shadow:0 0 0 1px #91c6ff42,0 16px 55px #0009;overflow:hidden}
+ .touch:not(.desktop) #stage #game{width:min(92%,1450px);height:min(91%,850px,calc(61 * var(--vw)));overflow:hidden auto}
+}
+
+/* Desktop matches use the complete viewport, including browser fullscreen. */
+body.desktop #stage #game{inset:0;width:100%;height:100%;margin:0;border-radius:0;box-shadow:none}
+body.desktop :is(#menu,#cup){max-width:min(84vw,137dvh,1120px)}
+body.desktop #matchBar{font-size:min(2.2cqw,3.55cqh,32px)}
+body.desktop #field :is(#pause,#wide){font-size:clamp(18px,min(3cqw,4.6cqh),39px)}

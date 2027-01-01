@@ -59,18 +59,17 @@ const Scenery=(()=>{
   await Promise.all([sky.decode(),key==='water'&&fauna.decode().catch(()=>{}),key==='moon'&&planets.decode()])
  }
 
- // Původní stadion má středový kruh přímo v obrázku.
- function grass(g,w,h,base){
+ // The stadium image already contains a circle. Sample unpainted turf
+ // from its outer quarter so every arena uses the same pitch geometry.
+ function grass(g,w,h){
   const sw=sky.naturalWidth,sh=sky.naturalHeight;
   g.drawImage(sky,0,0,sw,sh*.7,0,0,w,525);
-  if(h===base)g.drawImage(sky,0,sh*.7,sw,sh*.3,0,524,w,base-524);
-  else{
-   const cut=660,ratio=(cut-524)/(base-524),from=(cut-525)/(base-524);
-   g.drawImage(sky,0,sh*.7,sw,sh*.3*ratio,0,524,w,cut-524);
-   g.drawImage(sky,0,sh*(.7+.3*from),sw,sh*.3*(1-from),0,cut-1,w,h-cut+1)
+  for(let i=0;i<4;i++){
+   g.save();g.translate((i+i%2)*w/4,0);g.scale(i%2?-1:1,1);
+   g.drawImage(sky,0,sh*.7,sw*.247,sh*.30,0,524,w/4+.5,h-524);
+   g.restore()
   }
  }
-
  // Statické vrstvy připravíme pouze při změně prostředí nebo velikosti okna.
  function landscape(g,w,h){
   const sw=sky.naturalWidth,sh=sky.naturalHeight;
@@ -88,17 +87,68 @@ const Scenery=(()=>{
   shade.addColorStop(530/h,ice?'#9adfff1a':night?'#030a1b1a':'#05143232');
   shade.addColorStop(1,ice?'#15569330':'#03102e66');
   g.fillStyle=shade;g.fillRect(0,0,w,h);
-  // Čáry mají společný střed s brankami a nejsou součástí fotografie.
-  const ink=ice?'#11457f':'#ffffff';
-  const rx=Math.min(147,w/2-402);
-  g.beginPath();
-  g.moveTo(0,529);g.lineTo(w,529);
-  g.moveTo(w/2,529);g.lineTo(w/2,h);
-  g.moveTo(w/2+rx,600);g.ellipse(w/2,600,rx,45,0,0,Math.PI*2);
-  g.strokeStyle=ice?'#e7fbff80':'#05112a50';g.lineWidth=6;g.stroke();
-  g.strokeStyle=ink;g.lineWidth=3.5;g.globalAlpha=.88;g.stroke();
-  g.fillStyle=ink;g.beginPath();g.ellipse(w/2,600,6,3.8,0,0,Math.PI*2);g.fill();
-  g.globalAlpha=1
+ }
+ // The two front posts are the projection anchors. Use one closed
+ // outline and project all box corners through the same transform.
+ function markings(g,w){
+  const back=-79,front=91,lean=.48;
+  const edge=y=>lineX-y*lean;
+  const path=new Path2D();
+  path.moveTo(edge(back),floor+back);
+  path.lineTo(w-edge(back),floor+back);
+  path.lineTo(w-edge(front),floor+front);
+  path.lineTo(edge(front),floor+front);path.closePath();
+  path.moveTo(w/2,floor+back);path.lineTo(w/2,floor+front);
+  const rx=Math.min(137,w/2-lineX-266);
+  path.moveTo(w/2+rx,floor);path.ellipse(w/2,floor,rx,42,0,0,Math.PI*2);
+  path.moveTo(w/2+3,floor);path.ellipse(w/2,floor,3,1.8,0,0,Math.PI*2);
+  for(const sign of [1,-1]){
+   const box=new Path2D();
+   for(const [x,y] of [[85,29],[188,54]]){
+    box.moveTo(0,-y);box.lineTo(x,-y);box.lineTo(x,y);box.lineTo(0,y)
+   }
+   box.moveTo(188,-23);box.ellipse(188,0,37,23,0,-Math.PI/2,Math.PI/2);
+   box.moveTo(141,0);box.arc(138,0,3,0,2*Math.PI);
+   path.addPath(box,new DOMMatrix([sign,0,-lean*sign,1,sign===1?lineX:w-lineX,floor]))
+  }
+  // width, groove, sunlit edge, surface roughness
+  const [width,dark,light,grain]={
+   sand:[5.6,'#72411e','#ffe0a2',.78],mud:[5.8,'#372115','#f5d6ac',.92],
+   water:[5.2,'#176388','#94fffa',.46],ice:[3.6,'#37658b','#efffff',.45],
+   moon:[5,'#161c2b','#dfd8cc',.89],grass:[3.8,'#394d14','#f7ffdf',.57],
+   rubber:[3.6,'#652e28','#ffe2ad',.26]
+  }[current];
+  const tile=document.createElement('canvas');tile.width=197;tile.height=89;
+  const t=tile.getContext('2d');
+  let seed=31;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  t.fillStyle=light;t.fillRect(0,0,197,89);
+  t.globalCompositeOperation='destination-out';
+  for(let i=0;i<3400;i++){
+   t.globalAlpha=random()*grain;
+   t.fillRect(random()*197,random()*89,1+random()*5,1+random()*1.7)
+  }
+  const pigment=g.createPattern(tile,'repeat');
+  g.save();g.lineJoin='round';g.lineCap='butt';
+  function stroke(offset,size,color,alpha,blend='source-over'){
+   g.save();g.translate(0,offset);g.globalCompositeOperation=blend;
+   g.strokeStyle=color;g.lineWidth=size;g.globalAlpha=alpha;g.stroke(path);g.restore()
+  }
+  if(current==='water'){
+   // Refracted light over a shallow channel in the sea bed.
+   stroke(0,9,dark,.31,'multiply');stroke(1,5,pigment,.52,'screen');
+   stroke(-1,1.9,light,.36,'screen')
+  }else if(current==='rubber'||current==='grass'){
+   // Worn court paint. Keep the seams and grass visible through it.
+   stroke(0,width,pigment,current==='grass'?.85:.66,'screen');
+   stroke(0,width,light,.23,'overlay')
+  }else{
+   stroke(0,width+1,dark,.32,'multiply');
+   stroke(-1.1,width*.62,dark,current==='sand'?.57:.39,'multiply');
+   stroke(1.7,width*.62,pigment,current==='ice'?.6:.8,'screen');
+   stroke(.8,1.1,pigment,.28)
+  }
+  g.restore()
  }
  function background(ctx,w,h,base){
   if(!plate||plate.width!==ctx.canvas.width||plate.height!==ctx.canvas.height||
@@ -109,7 +159,8 @@ const Scenery=(()=>{
    const g=plate.getContext('2d',{alpha:false});
    g.scale(plate.width/w,plate.height/h);
    g.imageSmoothingQuality='high';
-   if(current==='grass')grass(g,w,h,base);else landscape(g,w,h)
+   if(current==='grass')grass(g,w,h,base);else landscape(g,w,h);
+   markings(g,w)
   }
   ctx.save();ctx.resetTransform();ctx.drawImage(plate,0,0);ctx.restore()
  }

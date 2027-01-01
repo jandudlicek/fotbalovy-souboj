@@ -53,7 +53,7 @@ function setupCup(){
  Scenery.select(quick.surface);
  setupPlayer=quick.selected[0];seconds=quick.rule<0?-quick.rule:60;
  const opts=quick;let legs=cup?.options.legs??2;
- const weather=[opts.wind?'Vítr':'',opts.rain?'Déšť':''].filter(Boolean).join(' + ')||'Jasno';
+ const weather=[opts.wind?'Vítr':'',opts.rain?(opts.ice?'Sníh':'Déšť'):''].filter(Boolean).join(' + ')||'Jasno';
  shell('Turnaj',
  '<div class="cupPanel hero"><div class="eyebrow">Tvoje legenda</div><button id="cupPick"></button></div>'+
  '<div class="cupPanel setup"><div class="eyebrow">32 legend · 8 skupin · 1 vítěz</div><div class="cupTitle">Délka zápasu</div>'+
