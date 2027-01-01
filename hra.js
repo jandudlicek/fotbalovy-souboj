@@ -69,7 +69,7 @@ const surfaces={
  grass:['Tráva','Běžný odskok a rychlé zastavení','#91df54'],
  ice:['Led','Dlouhý skluz a pomalé brzdění','#9fefff'],
  mud:['Bahno','Pomalý běh, míč rychle zapadne','#d59a68',{pace:.73,jump:.88,bounce:.29,roll:.935}],
- moon:['Měsíc','Nízká gravitace a dlouhé skoky','#c3cbeb',{gravity:.43,jump:.82,bounce:.68,roll:.995}],
+ moon:['Měsíc','Nízká gravitace • vyskoč na bránu','#c3cbeb',{gravity:.43,jump:.91,bounce:.68,roll:.995}],
  sand:['Písek','Kratší skoky a měkký dopad','#ffd282',{pace:.88,jump:.79,bounce:.45,roll:.96}],
  rubber:['Guma','Pružný povrch a vysoké odrazy','#ff8669',{jump:1.13,bounce:.94,roll:.988}],
  water:['Pod vodou','Odpor vody zpomaluje střely','#43edee',{pace:.81,gravity:.61,jump:.86,bounce:.57,drag:.57}]
@@ -269,7 +269,7 @@ function action(k){
 }
 function consume(){
  const p=players[0];
- if(queuedJump>0&&p.y>=floor-.1){jump(p);queuedJump=0}
+ if(queuedJump>0&&grounded(p)){jump(p);queuedJump=0}
  if(queuedKick>0&&p.cd<=0){kick(p,queuedPower);queuedKick=0}
 }
 const codes={ArrowLeft:0,KeyA:0,ArrowRight:1,KeyD:1,ArrowUp:2,KeyW:2,Space:3,ArrowDown:3};
@@ -439,10 +439,26 @@ function finish(){
  phase='end';clear();show(score[0]===score[1]?'Remíza':score[0]>score[1]?'Vítězství!':'Prohra', '<h2>'+short[selected[0]]+'　'+score.join(' : ')+'　'+short[selected[1]]+'</h2><button id="again">Odveta</button><button class="secondary" id="back">Do menu</button>');
  $('#again').onclick=start;$('#back').onclick=home
 }
-function jump(p){if(p.y>=floor-.1){p.vy=-685*physics.jump;if(p===players[0])beep(210,.12,450)}}
+function grounded(p){return p.y>=floor-.1||p.onBar}
+function jump(p){if(grounded(p)){
+ p.vy=p.onBar?-210:-685*physics.jump;
+ p.onBar=false;if(p===players[0])beep(210,.12,450)}}
 function kick(p,strength=0){if(p.cd<=0){p.cd=.38;p.hit=false;p.strength=strength}}
 function bot(p,dt){
  const axis=x=>second?W-x:x,px=axis(p.x),bx=axis(ball.x),vx=second?-ball.vx:ball.vx;
+ // Recover on the goal side before attempting another shot.
+ if(p.onBar&&ball.y>bar)return p.d;
+ const behind=bx-px;
+ if(behind>1 && bx<W-lineX+R){
+  target=Math.min(W-limitX,bx+78);
+  const closing=[285,354,400][level]*physics.pace*Math.sqrt(W/1200)*1.24-vx;
+  if(behind<57&&ball.y>floor-64&&p.y>floor-56&&p.vy>0)kick(p);
+  else if(ball.y>floor-92 && behind<Math.max(82,closing*.235+27) && px<W-lineX-54){
+   jump(p)
+  }
+  think=0;
+  return -p.d
+ }
  think-=dt;
  if(think<=0){
  think=[.19,.095,.055][level];let z=[48,17,6][level],pred=bx+vx*[.14,.22,.24][level];
@@ -481,6 +497,21 @@ function goalFrame(){
 }
 function keepUnderBar(p){
  const depth=Math.min(p.x,W-p.x);
+ const top=bar-6;
+ const wasAbove=p.aboveBar;
+ p.onBar=false;
+ if(surface==='moon'){
+  if(p.y<=top)p.aboveBar=true;
+  if(p.aboveBar&&depth<=lineX+24&&p.y<=top+10){
+   if(p.y>=top&&p.vy>=0){p.y=top;p.vy=0;p.onBar=true}
+   p.inGoal=false;return
+  }
+  if(p.y>top)p.aboveBar=false;
+  if(wasAbove&&p.y<bar+148&&depth<lineX+47&&p.vy>=0){
+   if(depth<=lineX+24){p.x=p.x<W/2?lineX+25:W-lineX-25;p.vx=0}
+   p.aboveBar=true;p.inGoal=false;return
+  }
+ }
  // A jumping player has to land before entering the net from the side.
  if(depth<lineX+47&&p.y<bar+148){
   if(p.inGoal){p.y=bar+148;p.vy=Math.max(0,p.vy)}
@@ -581,11 +612,17 @@ function advance(dt){
  if(a[2])jump(players[0]);
  players.forEach((p,k)=>{
  let want=k?bot(p,dt)*[285,354,400][level]:(a[1]-a[0])*365;
+ const retreat=want*p.d<0;
+ // Short backstep over a rolling ball when the defender is already within boot range.
+ const rear=(p.x-b.x)*p.d;
+ if(retreat&&p.y===floor&&p.vy===0&&rear>0&&rear<69&&b.y>=floor-46&&Math.abs(b.vy)<160&&Math.abs(b.vx)<360&&!p.inGoal) p.vy=-490*Math.sqrt(physics.gravity);
+ if(retreat)want*=1.24;
  want*=physics.pace*Math.sqrt(W/1200);
- let limit=(ice?(want?rain?940:1280:rain?530:740):rain?1550:3900)*dt;p.vx+=clamp(want-p.vx,-limit,limit);
+ let limit=(retreat?(ice?1.38:1.55):1)*(ice?(want?rain?940:1280:rain?530:740):rain?1550:3900)*dt;p.vx+=clamp(want-p.vx,-limit,limit);
  p.x=clamp(p.x+dt*p.vx,limitX,W-limitX);
  if(p.x===limitX||p.x===W-limitX)p.vx=0;
  p.vy+=1710*physics.gravity*dt;p.y+=p.vy*dt;
+ if(surface==='moon'&&p.y<160){p.y=160;p.vy=Math.max(0,p.vy)}
  if(p.y>=floor){
   if(p.vy>185)Scenery.land(p.x/W,time,p.vy);
   p.y=floor;p.vy=0
@@ -610,16 +647,21 @@ function advance(dt){
  if(goalFrame())return;
  for(let p of players){
  let dx=(b.x-p.x)*p.d,dy=p.y-b.y;
- if(!p.hit&&p.cd>.19&&dx>=-13&&dx<118&&dy<94&&dy>-18){
+ if(!p.hit&&p.cd>.19&&(dx>=-13||(dx>=-57&&dy<55&&p.vy>0))&&dx<118&&dy<94&&dy>-18){
  p.hit=true;
  const speed=(p===players[1]?[610,645,688][level]:635)+Math.max(0,p.vx*p.d)*.45;
  // Keep the original arc and speed limit, including on a running shot.
  b.vx=p.d*Math.min(980,speed+180*p.strength);
  b.vy=-(445+Math.max(0,dy)*2.1);beep(260+90*p.strength,.16,48)
  }
- bounce(p.x,p.y-91,45,p.vx*.72,p.vy*.74,.91);
- bounce(p.x,p.y-35,28,p.vx*.75,p.vy*.7);
- bounce(p.x+p.d*19,p.y-14,17,p.vx*.8,p.vy*.6)
+ // Tuck the trailing foot on takeoff. Keep head and chest solid.
+ const vault=dx<8&&(p.vy<0||(p.vy>0&&p.vx*p.d<0&&dx>-48))&&dy<66&&b.y>floor-90;
+ if(vault)continue;
+ const recover=dx<0&&p.vx*p.d<0&&dy<68;
+ const bodySpeed=recover?p.vx*.12:p.vx;
+ bounce(p.x,p.y-91,45,bodySpeed*.72,p.vy*.74,recover?.16:.91);
+ bounce(p.x,p.y-35,28,bodySpeed*.75,p.vy*.7,recover?.12:.78);
+ bounce(p.x+p.d*19,p.y-14,17,bodySpeed*.8,p.vy*.6,recover?.12:.78)
  }
  if(goalFrame())return;
  if(b.x<R||b.x>W-R){b.x=clamp(b.x,R,W-R);b.vx*=-.84}
@@ -694,7 +736,7 @@ const skins=[['#d98a51','#8e4533'],['#ffbf86','#c77249'],['#a86042','#723322'],[
 function avatar(p,k){
  const dark='#05152d',color=k?'#ff7338':'#18dfff',light=k?'#ffcf6a':'#a7ffff',deep=k?'#b5271b':'#0756bf';
  shadow(p.x,50);c.save();c.translate(p.x,p.y);c.scale(p.d,1);
- let walk=p.y<floor?.65:Math.sin(time*19)*Math.min(1,Math.abs(p.vx)/300),s=Math.max(0,Math.sin(clamp((.38-p.cd)/.26,0,1)*Math.PI));
+ let walk=!grounded(p)?.65:Math.sin(time*19)*Math.min(1,Math.abs(p.vx)/300),s=Math.max(0,Math.sin(clamp((.38-p.cd)/.26,0,1)*Math.PI));
  for(let d of [-1,1]){
  c.save();c.translate(d*12,-37);c.rotate(-d*.49*walk-(d>0?s*1.52:0));
  line(0,0,0,27,17,dark);line(0,6,0,24,11,'white');line(0,13,0,16,11,color);

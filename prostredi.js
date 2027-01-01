@@ -6,10 +6,47 @@ const Scenery=(()=>{
   sand:'pisek.webp',rubber:'guma.webp',water:'voda.webp'
  };
  const sky=new Image(),planets=new Image();
+ const fauna=new Image();
+ let shoal=[],nextFish=0,lastSea=-1,bag=[];
+ function ocean(g,w,t){
+  if(!fauna.naturalWidth)return;
+  if(t<lastSea||lastSea<0){shoal=[];nextFish=t;bag=[]}
+  lastSea=t;
+  function spawn(big,initial){
+   if(big&&!bag.length)bag=[3,4,5,6,7,8];
+   const id=big?bag.splice(Math.floor(Math.random()*bag.length),1)[0]:Math.floor(Math.random()*3);
+   const dir=Math.random()<.5?1:-1,size=[42,56,110,282,390,154,320,326,302][id]*(.83+Math.random()*.32)*Math.min(1,w/1200);
+   const speed=(big?62:94)+Math.random()*44,phase=Math.random()*6.28;
+   const lane=big?215+Math.random()*98:356+Math.random()*110;
+   const n=big?1:2+Math.floor(Math.random()*4);
+   for(let j=0;j<n;j++){
+    const start=(initial?w*(big?.32:.54):-size*.6)-j*size*.86;
+    shoal.push({id,dir,size:size*(j?(.67+Math.random()*.32):1),speed,phase:phase+j,y:lane+(j?Math.sin(j*4)*32:0),start,t})
+   }
+  }
+  if(t>=nextFish){
+   if(!shoal.some(f=>f.id>=3))spawn(true,!shoal.length);
+   if(shoal.length<7)spawn(false,shoal.length===1&&nextFish===t);
+   nextFish=t+4+Math.random()*3
+  }
+  for(let i=shoal.length-1;i>=0;i--){
+   const f=shoal[i],a=t-f.t,z=f.size,u=f.start+a*f.speed;
+   if(u>w+z){shoal.splice(i,1);continue}
+   if(u<-z)continue;
+   const beat=a*(f.id<3?2.7:1.04)+f.phase;
+   g.save();
+   g.translate(f.dir===1?u:w-u,f.y+Math.sin(beat)*10+Math.sin(a*.51)*9);
+   g.scale(f.dir,1);g.rotate(.052*Math.cos(beat));
+   g.globalAlpha=f.id<3?.69:.58;
+   g.drawImage(fauna,418*(f.id%3)+2,418*Math.floor(f.id/3)+2,414,414,-z/2,-z/2,z,z);
+   g.restore()
+  }
+ }
  let current='',plate=null;
  function select(key){
   if(current===key)return;
-  current=key;
+  current=key;lastSea=-1;
+  if(key==='water'&&!fauna.hasAttribute('src'))fauna.src='more.png';
   plate=null;
   reset();
   sky.src=files[key];
@@ -19,7 +56,7 @@ const Scenery=(()=>{
  }
  async function prepare(key){
   select(key);
-  await Promise.all([sky.decode(),key==='moon'&&planets.decode()])
+  await Promise.all([sky.decode(),key==='water'&&fauna.decode().catch(()=>{}),key==='moon'&&planets.decode()])
  }
 
  // Původní stadion má středový kruh přímo v obrázku.
@@ -142,7 +179,7 @@ const Scenery=(()=>{
  function paint(ctx,w,h,base,t,ball,shaped,weather,pan=0){
   background(ctx,w,h,base);
   if(current==='moon')procession(ctx,w,t,ball,shaped,weather,pan);
-  if(current==='water')bubbles(ctx,w,t)
+  if(current==='water'){ocean(ctx,w,t);bubbles(ctx,w,t)}
   if(impacts.length)particles(ctx,w,t)
  }
  return {select,prepare,paint,land,reset}
