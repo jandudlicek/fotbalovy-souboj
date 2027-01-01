@@ -8,7 +8,7 @@ const other=(m,id)=>m.a===id?m.b:m.a;
 const pairScore=(m,id)=>m.a===id?[m.x,m.y]:[m.y,m.x];
 const fmt=arr=>arr.join(' : ');
 const playerName=id=>'<div class="person">'+face(id)+'<span>'+short[id]+'</span></div>';
-const options=()=>({level,wind,rain,ice,ballIndex});
+const options=()=>({level,wind,rain,ice,surface,roof,ballIndex});
 let cup=null,canSave=true,quick=null,setupPlayer,seconds=60,groupTab,stageTab;
 try{
  const data=localStorage.getItem(cupKey);
@@ -35,7 +35,7 @@ function exitCup(){
  cupMatch=null;
  if(quick){
   selected.splice(0,2,...quick.selected);
-  ({rule,level,rain,wind,ice,ballIndex}=quick);
+  ({rule,level,rain,wind,ice,surface,roof,ballIndex}=quick);
   quick=null;cards();displayBall();settings()
  }
  lobby.hidden=true;$('#menu').hidden=false;modeName();$('#openCup').focus({preventScroll:true})
@@ -50,6 +50,7 @@ function shell(title,body,foot){
  $('#cupHome').onclick=exitCup;$('#cupHelp').onclick=rulesCup
 }
 function setupCup(){
+ Scenery.select(quick.surface);
  setupPlayer=quick.selected[0];seconds=quick.rule<0?-quick.rule:60;
  const opts=quick;let legs=cup?.options.legs??2;
  const weather=[opts.wind?'Vítr':'',opts.rain?'Déšť':''].filter(Boolean).join(' + ')||'Jasno';
@@ -59,7 +60,7 @@ function setupCup(){
  '<div class="times">'+Cup.durations.map(n=>'<button data-sec="'+n+'">'+duration(n)+'</button>').join('')+'</div>'+
  '<div class="cupTitle">Play-off</div><div class="times"><button data-legs="1">1 zápas</button><button data-legs="2">2 zápasy s odvetou</button></div>'+
  '<div class="sudden">Finále vždy na 1 zápas · Při remíze zlatý gól.</div><button class="cupAction" id="drawCup">'+trophy+'Rozlosovat turnaj</button></div>',
- 'Nastavení z menu &nbsp; · &nbsp; '+levels[opts.level]+' &nbsp; · &nbsp; '+(opts.ice?'Led':'Tráva')+' · '+weather+' &nbsp; · &nbsp; '+ballTypes[opts.ballIndex].name);
+ 'Nastavení z menu &nbsp; · &nbsp; '+levels[opts.level]+' &nbsp; · &nbsp; '+surfaces[opts.surface][0]+' · Strop: '+roofs[opts.roof][0]+' · '+weather+' &nbsp; · &nbsp; '+ballTypes[opts.ballIndex].name);
  const portrait=()=>$('#cupPick').innerHTML=face(setupPlayer)+'<div>'+names[setupPlayer]+'<small>'+countries[setupPlayer]+' · #'+squad[setupPlayer].number+' · Změnit hráče</small></div>';
  portrait();
  $('#cupPick').onclick=()=>picker('Tvoje legenda',setupPlayer,id=>{setupPlayer=id;portrait()});
@@ -76,7 +77,7 @@ function setupCup(){
  choose(seconds);
  all('[data-sec]').forEach(btn=>btn.onclick=()=>choose(+btn.dataset.sec));
  $('#drawCup').onclick=()=>{
-  cup=Cup.create(setupPlayer,seconds,{level:opts.level,wind:opts.wind,rain:opts.rain,ballIndex:opts.ballIndex,legs,ice:opts.ice},null,cup?groupOf(cup):-1);
+  cup=Cup.create(setupPlayer,seconds,{level:opts.level,wind:opts.wind,rain:opts.rain,ballIndex:opts.ballIndex,legs,ice:opts.ice,surface:opts.surface,roof:opts.roof},null,cup?groupOf(cup):-1);
   saveCup();showHub();beep(540,.15,860)
  }
 }
@@ -91,6 +92,7 @@ function badge(id){
  return '<div class="badge">'+face(id)+'<span>'+short[id]+'</span></div>'
 }
 function showHub(){
+ Scenery.select(valid(surfaces,cup.options.surface,cup.options.ice?'ice':'grass'));
  modeName();groupTab=groupOf(cup);stageTab=cup.stage;
  const m=Cup.mine(cup),me=cup.me;
  const saved=canSave?'Uloženo v tomto prohlížeči':'Ukládání není dostupné';
@@ -101,7 +103,7 @@ function showHub(){
   '<div class="eyebrow">'+(cup.champion===me?'Pohár je tvůj!':'Vítěz turnaje')+'</div><div class="winner">'+badge(cup.champion)+trophy+'</div>'+
   '<div class="meta">'+outcome()+'</div><button id="another" class="cupAction">Nový turnaj</button>';
  shell('Turnaj','<div class="cupPanel fixture">'+hero+'</div><div class="cupPanel chart"><nav id="rounds"></nav><div id="board"></div></div>',
- '<div>'+saved+' &nbsp; · &nbsp; '+duration(cup.seconds)+' · '+(cup.options.ice?'Led':'Tráva')+' · Play-off '+cup.options.legs+'×</div><button id="history">Moje zápasy</button>'+(m?'<button id="newCup">Nový turnaj</button>':''));
+ '<div>'+saved+' &nbsp; · &nbsp; '+duration(cup.seconds)+' · '+surfaces[valid(surfaces,cup.options.surface,cup.options.ice?'ice':'grass')][0]+' · Strop: '+roofs[valid(roofs,cup.options.roof,'flat')][0]+' · Play-off '+cup.options.legs+'×</div><button id="history">Moje zápasy</button>'+(m?'<button id="newCup">Nový turnaj</button>':''));
  $('#history').onclick=historyCup;
  if(m){
   $('#newCup').onclick=newCup;
@@ -110,6 +112,9 @@ function showHub(){
    $('#playCup').disabled=true;
    cupMatch=m;selected[0]=me;selected[1]=other(m,me);
    ({level,wind,rain,ice,ballIndex}=cup.options);rule=-cup.seconds;
+   surface=valid(surfaces,cup.options.surface,ice?'ice':'grass');
+   ice=surface==='ice';
+   roof=valid(roofs,cup.options.roof,'flat');
    await begin();
    if(phase==='menu'){cupMatch=null;$('#playCup').disabled=false}
   }

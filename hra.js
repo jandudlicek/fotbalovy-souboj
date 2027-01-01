@@ -21,8 +21,7 @@ const heads=squad.map(item=>{
  return img
 });
 document.body.classList.toggle('touch',touch);
-const selected=[0,4],dialog=$('dialog'),canvas=$('canvas'),ctx=canvas.getContext('2d'),bg=new Image();
-bg.src='stadion.webp';
+const selected=[0,4],dialog=$('dialog'),canvas=$('canvas'),ctx=canvas.getContext('2d');
 let level=1,wind=false,rain=false,rule=5,ticks=0,sound=false,ac,phase='menu',paused=false;
 function beep(f=440,t=.1,end=f){
  if(!sound||!window.AudioContext)return;
@@ -66,17 +65,59 @@ all('article').forEach((a,k)=>{
  a.children[0].onclick=()=>shift(-1);a.children[2].onclick=()=>shift(1);
  a.children[1].onclick=()=>picker(k?'Vyber soupeře':'Vyber svou legendu',selected[k],i=>{selected[k]=i;cards()},selected[1-k])
 });
-let ice=false;
-try{ice=localStorage.getItem('souboj.surface')==='ice'}catch{}
+const surfaces={
+ grass:['Tráva','Běžný odskok a rychlé zastavení','#91df54'],
+ ice:['Led','Dlouhý skluz a pomalé brzdění','#9fefff'],
+ mud:['Bahno','Pomalý běh, míč rychle zapadne','#d59a68',{pace:.73,jump:.88,bounce:.29,roll:.935}],
+ moon:['Měsíc','Nízká gravitace a dlouhé skoky','#c3cbeb',{gravity:.43,jump:.82,bounce:.68,roll:.995}],
+ sand:['Písek','Kratší skoky a měkký dopad','#ffd282',{pace:.88,jump:.79,bounce:.45,roll:.96}],
+ rubber:['Guma','Pružný povrch a vysoké odrazy','#ff8669',{jump:1.13,bounce:.94,roll:.988}],
+ water:['Pod vodou','Odpor vody zpomaluje střely','#43edee',{pace:.81,gravity:.61,jump:.86,bounce:.57,drag:.57}]
+};
+const roofs={
+ flat:['Rovný',u=>6],
+ arch:['Klenba',u=>22+198*(2*u-1)**2],
+ peak:['Střecha',u=>32+198*Math.abs(2*u-1)],
+ valley:['Véčko',u=>226-192*Math.abs(2*u-1)],
+ wave:['Vlny',u=>118-90*Math.cos(4*Math.PI*u)],
+ random:['Náhodný',null]
+};
+const valid=(map,key,def)=>Object.hasOwn(map,key)?key:def;
+let surface='grass',roof='flat',activeRoof='flat',second=false,pin=0;
+try{
+ surface=valid(surfaces,localStorage.getItem('souboj.surface'),'grass');
+ roof=valid(roofs,localStorage.getItem('souboj.roof'),'flat')
+}catch{}
+let ice=surface==='ice',physics={};
+function profile(key,n=96){
+ return Array.from({length:n+1},(_,i)=>[i/n,roofs[key][1](i/n)])
+}
+function arenaPicker(map,isRoof){
+ const current=isRoof?roof:surface;
+ show(isRoof?'Tvar stropu':'Prostředí','<div class="arenaList">'+Object.entries(map).map(([key,[name,detail]],index)=>{
+ const icon=isRoof?(detail?'<svg viewBox="0 0 100 32"><polyline points="'+profile(key,40).map(([u,y])=>[2+96*u,3+y*.11].join(',')).join(' ')+'" fill="none" stroke="currentColor" stroke-width="3"/></svg>':'<b>?</b>'):'<i aria-hidden="true" style="--row:'+index+'"></i>';
+ return '<button aria-pressed="'+(current===key)+'" data-arena="'+key+'">'+icon+'<span>'+name+(isRoof?(detail?'':'<small>Los před každým zápasem</small>'):'<small>'+detail+'</small>')+'</span></button>'
+ }).join('')+'</div>');
+ all('[data-arena]').forEach(btn=>btn.onclick=()=>{
+  const key=btn.dataset.arena;
+  if(isRoof)roof=key;else{surface=key;ice=surface==='ice'}
+  try{localStorage.setItem(isRoof?'souboj.roof':'souboj.surface',key)}catch{}
+  settings();dialog.close();beep(520,.07,700)
+ })
+}
 function settings(){
- for(let [group,n] of [['surface',Number(ice)],['level',level],['weather',!wind&&!rain?0:-1]]){
+ Scenery.select(surface);
+ $('#terrain').textContent=surfaces[surface][0]+' ▾';
+ $('#roof').textContent=roofs[roof][0]+' ▾';
+ $('#terrain').style.color=surfaces[surface][2];
+ $('#terrain').onclick=()=>arenaPicker(surfaces,false);
+ $('#roof').onclick=()=>arenaPicker(roofs,true);
+ for(let [group,n] of [['level',level],['weather',!wind&&!rain?0:-1]]){
  all('#'+group+' button').forEach((e,i)=>{
  e.classList.toggle('active',n===i);e.setAttribute('aria-pressed',group==='weather'&&i?(i===1?wind:rain):n===i);
- e.onclick=()=>{if(group==='surface'){
- ice=!!i;try{localStorage.setItem('souboj.surface',ice?'ice':'grass')}catch{}
- }else if(group==='level')level=i;else if(!i)wind=rain=false;else if(i===1)wind=!wind;else rain=!rain;settings();beep(520,.07,700)}
+ e.onclick=()=>{if(group==='level')level=i;else if(!i)wind=rain=false;else if(i===1)wind=!wind;else rain=!rain;settings();beep(520,.07,700)}
  })}
- $('#hint').textContent=touch?'Vlevo pohyb · Vpravo skok a střela':'← →  pohyb　 ↑  skok　 Mezerník  střela'
+ $('#hint').textContent=touch?'Vlevo pohyb · Vpravo skok a kop · Podrž tlačítko s míčem a pusť pro silnější kop':'← → pohyb · ↑ skok · Mezerník nebo ↓ kop · Podrž a pusť pro silnější kop'
 }
 cards();settings();
 // The menu and the pitch share the same four frames, in a single texture.
@@ -160,7 +201,7 @@ async function promptInstall(){
  }catch{if(!installed)installGuide()}
 }
 install.onclick=promptInstall;
-$('#help').onclick=()=>show('Jak hrát','<p>Hraješ vlevo. Skóruj do pravé branky. Vyhrává první hráč s vybraným počtem gólů nebo hráč s vyšším skóre po uplynutí času. Počítá se jen čistý čas hry. V samostatném zápase může být remíza. V turnaji se při remíze hraje na zlatý gól. Můžeš couvnout až do branky. Gól platí, až když celý míč překročí čáru pod břevnem. Hlavičkuješ automaticky při kontaktu s míčem. Výskok dodá úderu sílu.</p><p>Šipky ← → nebo A a D pro pohyb, ↑ nebo W pro skok, mezerník pro střelu. Esc pozastaví hru.</p><p>Na dotykové obrazovce drž šipky pro běh. Druhým palcem můžeš současně skákat i střílet.</p><p>Na ledu se pomaleji rozbíháš a déle brzdíš. Míč po dopadu víc klouže a méně skáče. Vítr stáčí míč. V dešti víc kloužeš a míč méně skáče. Oba vlivy můžeš kombinovat.</p>');
+$('#help').onclick=()=>show('Jak hrát','<p>Začínáš vlevo a útočíš doprava. Při hře na čas si v poločase vyměníte strany. Po čtyřech sekundách sevření mezi hráči míč praskne a dostanete nový. Vyhrává první hráč s vybraným počtem gólů nebo hráč s vyšším skóre po uplynutí času. Počítá se jen čistý čas hry. V samostatném zápase může být remíza. V turnaji se při remíze hraje na zlatý gól. Můžeš couvnout až do branky. Gól platí, až když celý míč překročí čáru pod břevnem. Hlavičkuješ automaticky při kontaktu s míčem. Výskok dodá úderu sílu.</p><p>Šipky ← → nebo A a D pro pohyb, ↑ nebo W pro skok, mezerník nebo ↓ pro střelu. Esc pozastaví hru.</p><p>Na dotykové obrazovce drž šipky pro běh. Vpravo je skok a tlačítko s míčem.</p><p>Krátce ťukni pro běžný kop. Pro silnější střelu podrž tlačítko a pusť ho, když je míč u nohy. Zlatý ukazatel nad hráčem znamená plnou sílu.</p><p>Na ledu se pomaleji rozbíháš a déle brzdíš. Míč po dopadu víc klouže a méně skáče. Vítr stáčí míč. V dešti víc kloužeš a míč méně skáče. Oba vlivy můžeš kombinovat.</p>');
 function toggleSound(){
  sound=!sound;
  $('#audio use').setAttribute('href',sound?'#sound':'#mute');
@@ -197,36 +238,48 @@ if(touch)document.addEventListener('click',async e=>{
  }catch{}
 },{capture:true,once:true});
 const keys=new Set(),pointers=new Map();
-let queuedJump=0,queuedKick=0;
+let queuedJump=0,queuedKick=0,queuedPower=0,chargeStart=null;
+// Taps keep the original impulse. Measure hold time independently of frame rate.
+function power(){
+ return chargeStart===null?0:clamp((performance.now()-chargeStart-120)/580,0,1)
+}
+function releaseKick(cancelled=false){
+ if(chargeStart===null||input()[3])return;
+ const strength=power();
+ chargeStart=null;
+ if(cancelled||paused||!['ready','play'].includes(phase))return;
+ queuedPower=strength;queuedKick=.16;
+ if(phase==='play')consume()
+}
 function clear(){
- keys.clear();pointers.clear();queuedJump=queuedKick=0;
+ keys.clear();pointers.clear();queuedJump=queuedKick=queuedPower=0;chargeStart=null;
  all('#pad button').forEach(b=>b.classList.remove('pressed'))
 }
 function input(){
  const a=[0,0,0,0];
- for(let k of keys)a[k]=1;
+ for(let code of keys)a[codes[code]]=1;
  for(let p of pointers.values())if(p.k>=0)a[p.k]=1;
  return a
 }
 function action(k){
  if(paused||!['ready','play'].includes(phase))return;
  if(k===2)queuedJump=.16;
- if(k===3)queuedKick=.16;
+ if(k===3&&chargeStart===null)chargeStart=performance.now();
  if(phase==='play')consume()
 }
 function consume(){
  const p=players[0];
  if(queuedJump>0&&p.y>=floor-.1){jump(p);queuedJump=0}
- if(queuedKick>0&&p.cd<=0){kick(p);queuedKick=0}
+ if(queuedKick>0&&p.cd<=0){kick(p,queuedPower);queuedKick=0}
 }
-const codes={ArrowLeft:0,KeyA:0,ArrowRight:1,KeyD:1,ArrowUp:2,KeyW:2,Space:3};
+const codes={ArrowLeft:0,KeyA:0,ArrowRight:1,KeyD:1,ArrowUp:2,KeyW:2,Space:3,ArrowDown:3};
 onkeydown=e=>{
  if(dialog.open)return;
  if(phase==='menu'){if(!$('#cup').hidden){if(e.code==='Escape')exitCup();return}if(e.code==='Enter'&&document.activeElement===document.body)begin();return}
  if(e.code==='Escape'||e.code==='KeyP'){e.preventDefault();pause();return}
- let k=codes[e.code];if(k===undefined)return;e.preventDefault();keys.add(k);if(!e.repeat)action(k)
+ let k=codes[e.code];if(k===undefined)return;e.preventDefault();if(!e.repeat){keys.add(e.code);action(k)}
 };
-onkeyup=e=>keys.delete(codes[e.code]);
+onkeyup=e=>{if(keys.delete(e.code)&&codes[e.code]===3)releaseKick()};
 function grab(e,k){
  e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);
  pointers.set(e.pointerId,{k});
@@ -244,9 +297,10 @@ buttons.forEach((b,k)=>{
   if(p.k!==dir){p.k=dir;buttons.slice(0,2).forEach((btn,i)=>btn.classList.toggle('pressed',[...pointers.values()].some(t=>t.k===i)))}
  }
 });
-function release(e){
+function release(e,cancelled=false){
  const p=pointers.get(e.pointerId);if(!p)return;
  pointers.delete(e.pointerId);
+ if(p.k===3)releaseKick(cancelled);
  if(![...pointers.values()].some(t=>t.k===p.k))buttons[p.k]?.classList.remove('pressed')
 }
 onpointerup=e=>release(e);
@@ -275,7 +329,7 @@ $('#pause').onclick=pause;$('#close').onclick=()=>dialog.close();
 dialog.onclose=onDismiss;function onDismiss(){if(phase==='end'){home();return}paused=false;clear();last=performance.now()};
 window.addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 const lineX=130,limitX=82;
-let H=750,renderH=750;
+let H=750,renderH=750,fieldPan=0;
 let W=1500,drift=0;
 function resizePitch(){
  const before=turned;
@@ -297,6 +351,7 @@ function resizePitch(){
  W=next;const scale=Math.min(1.5,Math.max(1,height*(window.devicePixelRatio||1)/H),2800/W);
  // Keep the playable area fixed and extend only the painted foreground.
  renderH=touch?Math.round(H*canvas.clientHeight/height):H;
+ fieldPan=touch?$('#game').scrollTop*H/height:0;
  canvas.width=Math.round(W*scale);canvas.height=Math.round(renderH*scale);
  if(players)draw()
 }
@@ -308,7 +363,7 @@ let cupMatch=null,sudden='',gameGolden=false;
 function clock(){
  if(sudden)return sudden==='total'?'O POSTUP':'ZLATÝ GÓL';
  const t=Math.ceil(ticks/120);
- return rule>0?label(rule):Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
+ return rule>0?label(rule):(second?'2. · ':'1. · ')+Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
 }
 function hud(){
  const leg=$('#legInfo');
@@ -320,9 +375,15 @@ function hud(){
   leg.classList.toggle('overtime',!!sudden)
  }
  $('#score').classList.toggle('overtime',!!sudden);
- $('#score').innerHTML=face(selected[0])+'<i>'+short[selected[0]]+'</i><span>'+score.join(' : ')+'<small>'+clock()+'</small></span><i>'+short[selected[1]]+'</i>'+face(selected[1])
+ const order=second?[1,0]:[0,1], [left,right]=order.map(i=>selected[i]);
+ $('#score').classList.toggle('reverse',second);
+ $('#score').innerHTML=face(left)+'<i>'+short[left]+'</i><span>'+order.map(i=>score[i]).join(' : ')+'<small>'+clock()+'</small></span><i>'+short[right]+'</i>'+face(right)
 }
 function start(){
+ second=false;
+ const pool=Object.keys(roofs).filter(k=>roofs[k][1]);
+ activeRoof=roof==='random'?pool[Math.floor(Math.random()*pool.length)]:roof;
+ physics={pace:1,jump:1,gravity:1,drag:0,bounce:.77,roll:.991,...surfaces[surface][3]};
  dialog.close();paused=false;sudden='';gameGolden=false;$('#menu').hidden=true;$('#cup').hidden=true;$('#game').hidden=false;
  $('#game').classList.toggle('icy',ice);
  $('#game').classList.toggle('wet',rain);
@@ -332,30 +393,34 @@ function start(){
 }
 async function begin(){
  if(phase!=='menu'||dialog.open||$('#start').disabled||(!$('#cup').hidden&&!cupMatch))return;
- const btn=$('#start');
+ const btn=$('#start'),arena=surface;
  btn.disabled=true;
  if(touch&&screen.orientation?.lock)try{screen.orientation.lock('landscape').catch(()=>{})}catch{}
  try{
   const a=selected.join('-');
-  await Promise.all([bg.decode(),ballSheet.decode().catch(()=>{}),...selected.map(i=>heads[i].decode())]);
-  if(a===selected.join('-')&&!dialog.open&&($('#cup').hidden||cupMatch))start()
+  await Promise.all([Scenery.prepare(arena),ballSheet.decode().catch(()=>{}),...selected.map(i=>heads[i].decode())]);
+  if(arena===surface&&a===selected.join('-')&&!dialog.open&&($('#cup').hidden||cupMatch))start()
  }catch{
+  if(arena!==surface||dialog.open)return;
   show('Načtení obrázků','Nepodařilo se načíst obrázky. Zkontroluj, že je hra rozbalená celá, a obnov stránku.')
  }finally{btn.disabled=false}
 }
 $('#start').onclick=begin;
 function serve(){
- players=[1,-1].map(d=>({d,x:W*(.5-d*.25),y:floor,vx:0,vy:0,cd:0,hit:false}));
- ball={x:W/2,y:180,vx:(Math.random()<.5?-1:1)*(120+Math.random()*70),vy:0,angle:0};
+ Scenery.reset();
+ chargeStart=null;queuedKick=queuedPower=0;
+ pin=0;players=(second?[-1,1]:[1,-1]).map(d=>({d,x:W*(.5-d*.25),y:floor,vx:0,vy:0,cd:0,hit:false}));
+ ball={x:W/2,y:Math.max(180,roofs[activeRoof][1](.5)+R+14),vx:(Math.random()<.5?-1:1)*(120+Math.random()*70),vy:0,angle:0};
  quiet=0;anchor={...ball};phase='ready';timer=1.15;think=0;target=W*.75;windX=0;confetti=[];$('#banner').textContent='PŘIPRAV SE'
 }
-function goal(k){
- ball.vx=(k?-1:1)*clamp(Math.abs(ball.vx),215,460);
+function goal(side){
+ const k=second?1-side:side;
+ ball.vx=(side?-1:1)*clamp(Math.abs(ball.vx),215,460);
  ball.vy=clamp(ball.vy,-150,240);
  if(sudden==='total')cupMatch.decider=selected[k];else score[k]++;
- hud();phase='goal';timer=1.6;$('#banner').textContent=k?'GÓL SOUPEŘE':'GÓÓÓL!';
+ clear();hud();phase='goal';timer=1.6;$('#banner').textContent=k?'GÓL SOUPEŘE':'GÓÓÓL!';
  beep(k?330:740,.55,k?140:1480);
- confetti=Array.from({length:90},()=>({x:k?lineX:W-lineX,y:520,vx:(k?1:-1)*Math.random()*500,vy:-Math.random()*780,c:['#caff44','#fff','#00eeff','#ff875b'][Math.floor(Math.random()*4)]}))
+ confetti=Array.from({length:90},()=>({x:side?lineX:W-lineX,y:520,vx:(side?1:-1)*Math.random()*500,vy:-Math.random()*780,c:['#caff44','#fff','#00eeff','#ff875b'][Math.floor(Math.random()*4)]}))
 }
 function finish(){
  if(cupMatch){
@@ -374,19 +439,20 @@ function finish(){
  phase='end';clear();show(score[0]===score[1]?'Remíza':score[0]>score[1]?'Vítězství!':'Prohra', '<h2>'+short[selected[0]]+'　'+score.join(' : ')+'　'+short[selected[1]]+'</h2><button id="again">Odveta</button><button class="secondary" id="back">Do menu</button>');
  $('#again').onclick=start;$('#back').onclick=home
 }
-function jump(p){if(p.y>=floor-.1){p.vy=-685;if(p.d===1)beep(210,.12,450)}}
-function kick(p){if(p.cd<=0){p.cd=.38;p.hit=false}}
+function jump(p){if(p.y>=floor-.1){p.vy=-685*physics.jump;if(p===players[0])beep(210,.12,450)}}
+function kick(p,strength=0){if(p.cd<=0){p.cd=.38;p.hit=false;p.strength=strength}}
 function bot(p,dt){
+ const axis=x=>second?W-x:x,px=axis(p.x),bx=axis(ball.x),vx=second?-ball.vx:ball.vx;
  think-=dt;
  if(think<=0){
- think=[.19,.095,.055][level];let z=[48,17,6][level],pred=ball.x+ball.vx*[.14,.22,.24][level];
- if(level===2&&ball.vx>0)pred=ball.x+ball.vx*Math.min(.36,Math.max(0,(p.x-ball.x)/ball.vx));
- target=clamp(pred+57+(Math.random()-.5)*z*2,Math.min([.304,.175,.14][level]*W,players[0].x+96),W-limitX);
- let gap=p.x-ball.x;
+ think=[.19,.095,.055][level];let z=[48,17,6][level],pred=bx+vx*[.14,.22,.24][level];
+ if(level===2&&vx>0)pred=bx+vx*Math.min(.36,Math.max(0,(px-bx)/vx));
+ target=clamp(pred+57+(Math.random()-.5)*z*2,Math.min([.304,.175,.14][level]*W,axis(players[0].x)+96),W-limitX);
+ let gap=px-bx;
  if(gap>-24&&gap<155&&ball.y>floor-315&&ball.y<floor-124&&Math.random()<[.64,.91,1][level])jump(p);
  if(gap>-5&&gap<144&&ball.y>floor-138&&(quiet>.35||Math.random()<[.8,1,1][level]))kick(p)
  }
- return Math.abs(target-p.x)<16?0:Math.sign(target-p.x)
+ return Math.abs(target-px)<16?0:(second?-1:1)*Math.sign(target-px)
 }
 function bounce(x,y,r,vx=0,vy=0,force=.78){
  const b=ball,dx=b.x-x,dy=b.y-y,dist=Math.hypot(dx,dy);
@@ -422,17 +488,82 @@ function keepUnderBar(p){
  }
  p.inGoal=Math.min(p.x,W-p.x)<lineX+47
 }
+function halftime(){
+ second=true;clear();serve();hud();timer=2.6;
+ $('#banner').textContent='POLOČAS · ÚTOČÍŠ ←';
+ beep(940,.32,1160)
+}
+function atHalf(){return rule<0&&!second&&ticks===-rule*60}
+function checkPin(dt){
+ const [a,b]=players;
+ const trapped=Math.abs(a.x-b.x)<137&&players.every(p=>{
+  const dx=(ball.x-p.x)*p.d,dy=p.y-ball.y;
+  return dx>=-3&&(Math.hypot(dx,dy-91)<72||Math.hypot(dx,dy-35)<55||Math.hypot(dx-19,dy-14)<44)
+ });
+ pin=trapped?pin+dt:0;
+ if(pin>=4-1e-8){
+  clear();phase='burst';timer=.62;beep(470,.16,36);
+  $('#banner').textContent='MÍČ PRASKL!';
+  return true
+ }
+ return false
+}
+let rail=[],railKey='';
+function ceiling(){
+ if(railKey!==activeRoof+W){
+  railKey=activeRoof+W;
+  rail=profile(activeRoof).map(([u,y])=>[u*W,y])
+ }
+ return rail
+}
+function reflectRoof(b){
+ const points=ceiling(),i=Math.floor(b.x*96/W),span=Math.ceil((R+4)*96/W)+1;
+ for(let j=Math.max(0,i-span);j<Math.min(96,i+span);j++){
+  const [x,y]=points[j],[endX,endY]=points[j+1],dx=endX-x,dy=endY-y;
+  const t=clamp(((b.x-x)*dx+(b.y-y)*dy)/(dx*dx+dy*dy),0,1);
+  const ax=x+dx*t,ay=y+dy*t;
+  const dist=Math.hypot(b.x-ax,b.y-ay);
+  if(dist>=R+3||!dist)continue;
+  const nx=(b.x-ax)/dist,ny=(b.y-ay)/dist;
+  b.x=ax+nx*(R+3);b.y=ay+ny*(R+3);
+  const v=b.vx*nx+b.vy*ny;
+  if(v<0){b.vx-=1.78*v*nx;b.vy-=1.78*v*ny}
+ }
+ b.x=clamp(b.x,R,W-R)
+}
+function drawRoof(){
+ const points=ceiling();
+ c.save();c.beginPath();c.moveTo(0,0);
+ for(const [x,y] of points)c.lineTo(x,y);
+ c.lineTo(W,0);c.fillStyle='#041331b8';c.fill();
+ c.beginPath();for(const [x,y] of points)c.lineTo(x,y);
+ c.lineWidth=7;c.strokeStyle='#08304d';c.stroke();
+ c.lineWidth=3;c.strokeStyle='#a1f4ff';c.stroke();
+ c.setLineDash([12,36]);c.lineWidth=5;c.strokeStyle='#fff';c.stroke();c.restore()
+}
+function drawBurst(){
+ const t=1-timer/.62;
+ for(let i=0;i<12;i++){
+  const a=i*Math.PI/6,x=Math.cos(a),y=Math.sin(a),d=18+100*t;
+  line(ball.x+d*x,ball.y+d*y,ball.x+(d+32*(1-t))*x,ball.y+(d+32*(1-t))*y,6*(1-t),i%2?'#fff':'#ffe563')
+ }
+}
+
 function tick(dt){
  const timed=rule<0&&phase==='play'&&!sudden;
  if(timed)ticks--;
  advance(dt);
  if(timed&&ticks%120===0){
   $('#score small').textContent=clock();
-  if(!ticks&&phase!=='goal')finish()
+  if(phase!=='goal'){if(!ticks)finish();else if(atHalf())halftime()}
  }
 }
 function advance(dt){
  time+=dt;windX=wind?245*Math.sin(time*.91)+90*Math.sin(time*2.7):0;drift+=windX*dt*1.8;timer-=dt;queuedKick-=dt;queuedJump-=dt;
+ if(phase==='burst'){
+  if(timer<=0){serve();$('#banner').textContent='NOVÝ MÍČ'}
+  return
+ }
  if(phase==='ready'){if(timer<=0){phase='play';$('#banner').textContent=''}return}
  if(phase==='goal'){
   const b=ball;
@@ -441,34 +572,50 @@ function advance(dt){
   b.vx*=.976;b.vy+=1300*dt;b.y+=b.vy*dt;
   if(b.y>floor-R){b.y=floor-R;b.vy*=-.28}
   if(b.y<bar+R+6){b.y=bar+R+6;b.vy=0}
-  for(let p of confetti){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=960*dt}if(timer<=0){if(rule>0?score.includes(rule):!ticks)finish();else serve()}return}
+  for(let p of confetti){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=960*dt}if(timer<=0){if(rule>0?score.includes(rule):!ticks)finish();else if(atHalf())halftime();else serve()}return}
  const a=input(),b=ball;
- if(Math.hypot(anchor.x-b.x,anchor.y-b.y)>33){quiet=0;anchor={...b}}
+ if(checkPin(dt))return;
+ if(pin>0||Math.hypot(anchor.x-b.x,anchor.y-b.y)>33){quiet=0;anchor={...b}}
  else if((quiet+=dt)>3){serve();$('#banner').textContent='NOVÝ MÍČ';return}
  consume();
- if(a[2])jump(players[0]);if(a[3])kick(players[0]);
+ if(a[2])jump(players[0]);
  players.forEach((p,k)=>{
  let want=k?bot(p,dt)*[285,354,400][level]:(a[1]-a[0])*365;
- want*=Math.sqrt(W/1200);
+ want*=physics.pace*Math.sqrt(W/1200);
  let limit=(ice?(want?rain?940:1280:rain?530:740):rain?1550:3900)*dt;p.vx+=clamp(want-p.vx,-limit,limit);
  p.x=clamp(p.x+dt*p.vx,limitX,W-limitX);
  if(p.x===limitX||p.x===W-limitX)p.vx=0;
- p.vy+=1710*dt;p.y+=p.vy*dt;
- if(p.y>=floor){p.y=floor;p.vy=0}p.cd-=dt
+ p.vy+=1710*physics.gravity*dt;p.y+=p.vy*dt;
+ if(p.y>=floor){
+  if(p.vy>185)Scenery.land(p.x/W,time,p.vy);
+  p.y=floor;p.vy=0
+ }
+ p.cd-=dt
  });
- let [l,r]=players,overlap=87-(r.x-l.x);
+ let [l,r]=second?[players[1],players[0]]:players,overlap=87-(r.x-l.x);
  if(overlap>0){l.x=clamp(l.x-overlap/2,limitX,W-limitX-87);r.x=l.x+87}
  for(const p of players)keepUnderBar(p);
  // If the crossbar stopped a jumping player, keep the other player outside his body.
  if(r.x-l.x<87){
   if(l.x<W/2)r.x=l.x+87;else l.x=r.x-87
  }
- b.vx+=windX*dt;b.vy+=1290*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.angle+=b.vx*dt/32;
+ // A ball wedged between both boots stays there until someone backs off or jumps.
+ if(pin>0&&r.x-l.x<114&&l.y===floor&&r.y===floor&&b.y>=floor-51){
+  b.x=(l.x+r.x)/2;b.y=floor-R;b.vx=b.vy=0;
+  return
+ }
+ b.vx+=windX*dt;b.vy+=1290*physics.gravity*dt;
+ if(physics.drag){b.vx*=1-physics.drag*dt;b.vy*=1-physics.drag*dt}
+ b.x+=b.vx*dt;b.y+=b.vy*dt;b.angle+=b.vx*dt/32;
  if(goalFrame())return;
  for(let p of players){
  let dx=(b.x-p.x)*p.d,dy=p.y-b.y;
  if(!p.hit&&p.cd>.19&&dx>=-13&&dx<118&&dy<94&&dy>-18){
- p.hit=true;b.vx=p.d*((p.d<0?[610,645,688][level]:635)+Math.max(0,p.vx*p.d)*.45);b.vy=-(445+Math.max(0,dy)*2.1);beep(260,.16,48)
+ p.hit=true;
+ const speed=(p===players[1]?[610,645,688][level]:635)+Math.max(0,p.vx*p.d)*.45;
+ // Keep the original arc and speed limit, including on a running shot.
+ b.vx=p.d*Math.min(980,speed+180*p.strength);
+ b.vy=-(445+Math.max(0,dy)*2.1);beep(260+90*p.strength,.16,48)
  }
  bounce(p.x,p.y-91,45,p.vx*.72,p.vy*.74,.91);
  bounce(p.x,p.y-35,28,p.vx*.75,p.vy*.7);
@@ -476,8 +623,13 @@ function advance(dt){
  }
  if(goalFrame())return;
  if(b.x<R||b.x>W-R){b.x=clamp(b.x,R,W-R);b.vx*=-.84}
- if(b.y<R){b.y=R;b.vy=Math.abs(b.vy)*.78}
- if(b.y>=floor-R){b.y=floor-R;if(b.vy>180)beep(115,.08,52);b.vy=b.vy>55?-b.vy*(ice?(rain?.48:.64):rain?.57:.77):0;b.vx*=ice?(b.vy?.99:.998):(b.vy?.966:.991)}
+ reflectRoof(b)
+ if(b.y>=floor-R){
+  b.y=floor-R;
+  if(b.vy>180){beep(115,.08,52);Scenery.land(b.x/W,time,b.vy)}
+  b.vy=b.vy>55?-b.vy*(ice?(rain?.48:.64):physics.bounce*(rain?.74:1)):0;
+  b.vx*=ice?(b.vy?.99:.998):(b.vy?.966:physics.roll)
+ }
  b.vx=clamp(b.vx,-980,980);b.vy=clamp(b.vy,-910,980)
 }
 const c=ctx;
@@ -642,60 +794,33 @@ function weatherHud(){
  }
  c.restore()
 }
-let rink;
-function drawIce(){
- const height=renderH-524;
- if(!rink||rink.width!==W||rink.height!==height){
-  rink=document.createElement('canvas');rink.width=W;rink.height=height;
-  const g=rink.getContext('2d'),wash=g.createLinearGradient(0,0,0,height);
-  wash.addColorStop(0,'#65b9de');wash.addColorStop(.21,'#e1faff');
-  wash.addColorStop(.49,'#b9e8fc');wash.addColorStop(1,'#509bcf');
-  g.fillStyle=wash;g.fillRect(0,0,W,height);
-  for(let i=0;i<24;i++){
-   const x=(i*347)%W;
-   const glow=g.createLinearGradient(0,0,0,145);
-   glow.addColorStop(0,'#ffffff68');glow.addColorStop(1,'#ffffff00');
-   g.fillStyle=glow;g.beginPath();g.moveTo(x,0);g.lineTo(x+36,0);
-   g.lineTo(x+86+(x-W/2)*.45,148);g.lineTo(x-54+(x-W/2)*.45,148);g.fill()
-  }
-  for(let i=1;i<1100;i++){
-   const x=i*419.37%W,y=(i*73.65)%height;
-   g.strokeStyle=i%4?'#ffffff52':'#2977a622';g.lineWidth=.85;
-   g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+30,y+Math.sin(i)*10,x+16+i%96,y+Math.cos(i)*20);g.stroke()
-  }
-  g.strokeStyle='#125391';g.lineWidth=4;g.beginPath();g.moveTo(W/2,0);g.lineTo(W/2,height);
-  g.stroke();g.beginPath();g.ellipse(W/2,76,Math.min(W*.22,W/2-402),29,0,0,2*Math.PI);g.stroke();
-  g.fillStyle='#125391';g.beginPath();g.ellipse(W/2,76,7,4,0,0,2*Math.PI);g.fill()
- }
- c.drawImage(rink,0,524)
-}
 function draw(){
  c.setTransform(canvas.width/W,0,0,canvas.height/renderH,0,0);c.lineCap='round';
- if(bg.naturalWidth){
-  c.drawImage(bg,0,0,bg.naturalWidth,bg.naturalHeight*.7,0,0,W,525);
-  // Preserve the halfway circle and stretch only the grass below it.
-  const h=bg.naturalHeight,w=bg.naturalWidth;
-  if(renderH===H)c.drawImage(bg,0,h*.7,w,h*.3,0,524,W,H-524);
-  else if(!ice){
-   const cut=660,ratio=(cut-524)/(H-524);
-   c.drawImage(bg,0,h*.7,w,h*.3*ratio,0,524,W,cut-524);
-   const from=(cut-525)/(H-524);
-   c.drawImage(bg,0,h*(.7+.3*from),w,h*.3*(1-from),0,cut-1,W,renderH-cut+1)
-  }
- }
- if(ice)drawIce();
+ Scenery.paint(c,W,renderH,H,time,ball,activeRoof!=='flat',wind||rain,fieldPan);
+ drawRoof();
  weatherScene();behindGoal(0);behindGoal(1);
  players.forEach(avatar);
- weatherHud();football();
+ const strength=power();
+ if(strength>0){
+  const x=clamp(players[0].x,58,W-58),y=players[0].y-174;
+  box(x-54,y,108,16,8,'#03122c');
+  box(x-50,y+4,100,8,4,'#334961');
+  box(x-50,y+4,Math.max(4,100*strength),8,4,strength===1?'#ffcd42':'#32edff')
+ }
+ weatherHud();
+ if(phase==='burst')drawBurst();else{
+  football();
+  if(pin>2){c.beginPath();c.arc(ball.x,ball.y,R+6,-Math.PI/2,-Math.PI/2+Math.PI*(pin-2));c.strokeStyle='#ffae36';c.lineWidth=5;c.stroke()}
+ }
  frontGoal(0);frontGoal(1);
- const high=ball.y<116;
+ const high=ball.y<116+fieldPan;
  $('#score').style.opacity=high&&Math.abs(ball.x-W/2)<285?'.22':'1';
  $('#wide').style.opacity=high&&ball.x<145?'.22':'1';
  $('#pause').style.opacity=high&&ball.x>W-145?'.22':'1';
  for(let p of confetti)box(p.x,p.y,8,5,1,p.c)
 }
 function frame(now){
- if(!paused&&['play','goal','ready'].includes(phase)){
+ if(!paused&&['play','goal','ready','burst'].includes(phase)){
  acc+=clamp((now-last)/1000,0,.25);
  while(acc>=1/120&&phase!=='end'){tick(1/120);acc-=1/120}
  draw()
@@ -733,5 +858,8 @@ if(touch){
  window.addEventListener('resize',measure);
  document.addEventListener('fullscreenchange',measure);
  new ResizeObserver(()=>{if(!game.hidden)resizePitch()}).observe(field);
- game.addEventListener('scroll',()=>game.style.setProperty('--pan',game.scrollTop+'px'),{passive:true});
+ game.addEventListener('scroll',()=>{
+  fieldPan=game.scrollTop*H/Math.max(1,field.clientHeight);
+  game.style.setProperty('--pan',game.scrollTop+'px')
+ },{passive:true});
 }

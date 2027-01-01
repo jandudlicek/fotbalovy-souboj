@@ -1,6 +1,6 @@
 :root{--vw:1vw;--dvh:1dvh}
 @font-face{font-family:B;src:url(barlow.ttf)}*{box-sizing:border-box;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent}
-#stage{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;background:inherit}body{margin:0;height:calc(100 * var(--dvh));background:linear-gradient(#04122b66,#05153529 40%,#031329bb 74%,#020b1aef),url(stadion.webp) center/cover;color:white;display:grid;place-items:center;overflow:hidden;font:700 16px Arial;--lime:#c0ff38;--blue:#43e8ff;--red:#ff8451}
+#stage{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;background:inherit}body{margin:0;height:calc(100 * var(--dvh));background:linear-gradient(#04122b66,#05153529 40%,#031329bb 74%,#020b1aef),var(--scenery,none) center/cover #041327;color:white;display:grid;place-items:center;overflow:hidden;font:700 16px Arial;--lime:#c0ff38;--blue:#43e8ff;--red:#ff8451}
 [hidden]{display:none!important}button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:.45em}button:focus-visible{outline:3px solid white;outline-offset:2px}button:hover{filter:brightness(1.15)}button:active{filter:brightness(.85)}
 svg{width:1.35em;height:1.35em;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 main{width:min(calc(97 * var(--vw)),calc(158 * var(--dvh)),1340px);container-type:inline-size;text-align:center}
@@ -32,7 +32,6 @@ dialog{background:#071935;color:white;border:1px solid #5176a3;border-radius:20p
 #pause{font-size:min(calc(3 * var(--vw)),calc(5 * var(--dvh)));z-index:4}#banner{top:27%;font:min(calc(8 * var(--vw)),calc(14 * var(--dvh))) B;text-shadow:0 .07em #061441,0 0 .2em #002;pointer-events:none}
 #pad{bottom:2%;width:95%;gap:calc(2 * var(--vw));pointer-events:none}#pad button{pointer-events:auto;font:bold min(calc(6 * var(--vw)),calc(11 * var(--dvh))) Arial;width:1.6em;height:1.6em;touch-action:none;background:#001632aa}#pad button:nth-child(3){margin-left:auto}#pad button:last-child{background:#bdff3de6;color:#10243a}#pad svg{width:1em}
 canvas{width:min(calc(100 * var(--vw)),calc(200 * var(--dvh)));height:min(calc(100 * var(--dvh)),calc(50 * var(--vw)))}
-#game{background:linear-gradient(#04122bba,#04122bba),url(stadion.webp) center/cover}
 #score{padding:.3em .45em;gap:.65em}
 #score .face{position:relative;width:2em;height:2em;border-radius:.39em}
 #score i:nth-child(2){color:var(--blue)}#score i:nth-child(4){color:var(--red)}
@@ -136,3 +135,31 @@ body{height:100dvh}
 #nativeInstall{background:var(--lime);color:#06142d;border-radius:12px;padding:.65em 1em}
 #copyGame{color:var(--blue);text-decoration:underline}
 
+#settings{gap:.65cqw}
+#settings #level button,#settings #weather button{width:8.85cqw}
+#settings :is(#terrain,#roof,#rules){width:12cqw;background:#193651;color:#dcf7ff;font-size:1.74cqw}
+#settings #rules{color:var(--lime)}
+.arenaList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5em}
+#content .arenaList button:not(.pick){background:linear-gradient(145deg,#193c67,#0a2243);border:2px solid #416389;color:white;font:1.25em/1.1 B;display:flex;align-items:center;text-align:left;gap:.65em;padding:.6em;margin:0}
+#content .arenaList button[aria-pressed=true]:not(.pick){border-color:var(--lime);color:var(--lime);background:#193b40}
+.arenaList small{display:block;color:#d9ebff;font:.71em/1.25 B;margin-top:.3em}
+.arenaList svg,.arenaList b{width:32%;text-align:center;flex:none;color:#80ebff}
+.arenaList b{font-size:1.65em}
+#content .arenaList [data-arena]:not(.pick):has(i){justify-content:start;padding:.33em .48em .33em .33em;gap:.55em}
+.arenaList i{width:30%;aspect-ratio:2/1;border-radius:.28em;flex:none;background:#0a1c30 url(areny.webp) center calc(100% * var(--row) / 6) / 100% 700% no-repeat;box-shadow:inset 0 0 0 1px #ffffff38}
+.arenaList i+span{font:1.04em/1 B}
+.arenaList i+span small{font:600 clamp(12px,.55em,16px)/1.15 Arial;letter-spacing:normal}
+body:not([data-scenery=grass]) #settings>div,body:not([data-scenery=grass]) .cupFoot{text-shadow:0 1px 5px #000b}
+@media (max-height:490px),(max-width:490px){
+ dialog:has(.arenaList i){width:min(calc(95 * var(--vw)),calc(200 * var(--dvh)))}
+ .arenaList:has(i){gap:.38em}
+ .arenaList i{width:26%}
+ .arenaList i+span small{margin-top:.18em}
+}
+#score.reverse i:nth-child(2){color:var(--red)}
+#score.reverse i:nth-child(4){color:var(--blue)}
+#score.reverse .face:first-child{border-color:var(--red)}
+#score.reverse .face:last-child{border-color:var(--blue)}
+#banner{max-width:95%;text-align:center}
+@media(max-height:480px){#content .arenaList button:not(.pick){padding:.43em}}
+#game,.touch #game,.turned .touch #game{background:linear-gradient(#04122b44,#04122b44),var(--scenery,none) center/cover #041327}

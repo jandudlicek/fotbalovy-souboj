@@ -1,0 +1,149 @@
+'use strict';
+// Vždy držíme jen plné pozadí právě zvolené arény. Miniatury jsou jeden malý pás.
+const Scenery=(()=>{
+ const files={
+  grass:'stadion.webp',ice:'led.webp',mud:'bahno.webp',moon:'mesic.webp',
+  sand:'pisek.webp',rubber:'guma.webp',water:'voda.webp'
+ };
+ const sky=new Image(),planets=new Image();
+ let current='',plate=null;
+ function select(key){
+  if(current===key)return;
+  current=key;
+  plate=null;
+  reset();
+  sky.src=files[key];
+  if(key==='moon'&&!planets.hasAttribute('src'))planets.src='planety.webp';
+  document.body.style.setProperty('--scenery','url("'+files[key]+'")');
+  document.body.dataset.scenery=key
+ }
+ async function prepare(key){
+  select(key);
+  await Promise.all([sky.decode(),key==='moon'&&planets.decode()])
+ }
+
+ // Původní stadion má středový kruh přímo v obrázku.
+ function grass(g,w,h,base){
+  const sw=sky.naturalWidth,sh=sky.naturalHeight;
+  g.drawImage(sky,0,0,sw,sh*.7,0,0,w,525);
+  if(h===base)g.drawImage(sky,0,sh*.7,sw,sh*.3,0,524,w,base-524);
+  else{
+   const cut=660,ratio=(cut-524)/(base-524),from=(cut-525)/(base-524);
+   g.drawImage(sky,0,sh*.7,sw,sh*.3*ratio,0,524,w,cut-524);
+   g.drawImage(sky,0,sh*(.7+.3*from),sw,sh*.3*(1-from),0,cut-1,w,h-cut+1)
+  }
+ }
+
+ // Statické vrstvy připravíme pouze při změně prostředí nebo velikosti okna.
+ function landscape(g,w,h){
+  const sw=sky.naturalWidth,sh=sky.naturalHeight;
+  const sand=current==='sand';
+  const crop=Math.max(.82,Math.min(sand ? .93 : 1,w/1500))*sw;
+  const left=(sw-crop)*(sand ? .94 : .5);
+  const top=Math.max(0,Math.min(sand ? .01 : .055,1-1500/w))*sh;
+  const far=sh*.70;
+  g.drawImage(sky,left,top,crop,far-top,0,0,w,525);
+  g.drawImage(sky,left,far,crop,sh-far,0,524,w,h-524);
+  const ice=current==='ice',night=current==='moon';
+  const shade=g.createLinearGradient(0,0,0,h);
+  shade.addColorStop(0,night?'#00000000':'#03173124');
+  shade.addColorStop(360/h,'#020d2100');
+  shade.addColorStop(530/h,ice?'#9adfff1a':night?'#030a1b1a':'#05143232');
+  shade.addColorStop(1,ice?'#15569330':'#03102e66');
+  g.fillStyle=shade;g.fillRect(0,0,w,h);
+  // Čáry mají společný střed s brankami a nejsou součástí fotografie.
+  const ink=ice?'#11457f':'#ffffff';
+  const rx=Math.min(147,w/2-402);
+  g.beginPath();
+  g.moveTo(0,529);g.lineTo(w,529);
+  g.moveTo(w/2,529);g.lineTo(w/2,h);
+  g.moveTo(w/2+rx,600);g.ellipse(w/2,600,rx,45,0,0,Math.PI*2);
+  g.strokeStyle=ice?'#e7fbff80':'#05112a50';g.lineWidth=6;g.stroke();
+  g.strokeStyle=ink;g.lineWidth=3.5;g.globalAlpha=.88;g.stroke();
+  g.fillStyle=ink;g.beginPath();g.ellipse(w/2,600,6,3.8,0,0,Math.PI*2);g.fill();
+  g.globalAlpha=1
+ }
+ function background(ctx,w,h,base){
+  if(!plate||plate.width!==ctx.canvas.width||plate.height!==ctx.canvas.height||
+    plate.logicalWidth!==w||plate.logicalHeight!==h){
+   plate=document.createElement('canvas');
+   plate.width=ctx.canvas.width;plate.height=ctx.canvas.height;
+   plate.logicalWidth=w;plate.logicalHeight=h;
+   const g=plate.getContext('2d',{alpha:false});
+   g.scale(plate.width/w,plate.height/h);
+   g.imageSmoothingQuality='high';
+   if(current==='grass')grass(g,w,h,base);else landscape(g,w,h)
+  }
+  ctx.save();ctx.resetTransform();ctx.drawImage(plate,0,0);ctx.restore()
+ }
+ // Pořadí polí atlasu: Merkur, Venuše, Země, Mars, Jupiter, Saturn, Uran, Neptun.
+ // Úhlové velikosti jsou upravené pro čitelnost na telefonu. Jeden oběh trvá 32 s.
+ const sizes=[102,137,156,111,200,226,147,143];
+ function procession(g,w,t,ball,shaped,weather,pan){
+  const cell=planets.naturalWidth/4;
+  const step=t/4+3.05;
+  // Skóre zůstává na mobilu u horního okraje, i když se hřiště posune.
+  const high=shaped?309:Math.min(309,Math.max(weather?235:194,194+pan));
+  for(let i=0;i<8;i++){
+   const u=((step-i+8)%8)/3.45;
+   if(u>=1)continue;
+   const front=Math.sin(Math.PI*u);
+   const x=w*(1.12*u-.06);
+   const y=high+Math.max(17,269-high)*(1-front);
+   const size=sizes[i]*(.78+.22*front)*(shaped ? .91 : 1);
+   // Při průletu míče ztlumíme vzdálenou planetu, nikdy samotný míč.
+   const d=Math.hypot(x-ball.x,y-ball.y);
+   const clear=Math.max(.22,Math.min(1,(d-.36*size)/56));
+   const fade=Math.min(1,u*10,(1-u)*10);
+   g.globalAlpha=fade*clear*(.75+.23*front);
+   g.drawImage(planets,(i%4)*cell,Math.floor(i/4)*cell,cell,cell,
+      x-size/2,y-size/2,size,size)
+  }
+  g.globalAlpha=1
+ }
+ function bubbles(g,w,t){
+  g.lineWidth=1.5;g.strokeStyle='#c2fbff78';
+  for(let i=0;i<39;i++){
+   const x=(i*371.67)%w+6*Math.sin(t+i),y=536-(i*137+t*(26+i%23))%560;
+   const r=2+i%8;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.stroke();
+   g.beginPath();g.arc(x,y,r*.69,3.8,4.7);g.stroke()
+  }
+ }
+ // Drobné částice sledují balistickou dráhu od místa dopadu.
+ // Nepoužívají náhodná čísla ze hry a nemají vliv na pohyb hráčů ani míče.
+ const material={
+  moon:[735,'#e1e9fa','#9caac3'],sand:[1710,'#ffecb3','#e5a84e'],
+  mud:[1710,'#452116','#ae7348']
+ };
+ const impacts=[];
+ function reset(){impacts.length=0}
+ function land(u,t,speed){
+  if(material[current]&&speed>185)
+   impacts.push({u,t,force:Math.min(1,speed/530)})
+ }
+ function particles(g,w,t){
+  const [gravity,light,dark]=material[current];
+  for(let j=impacts.length-1;j>=0;j--){
+   const hit=impacts[j],dt=t-hit.t;
+   if(dt>=.7||dt<0){impacts.splice(j,1);continue}
+   for(let i=0;i<16;i++){
+    const lift=(90+(i*83)%130)*hit.force;
+    const height=dt*(lift-.5*gravity*dt);
+    if(height<=0)continue;
+    const dir=i%2?1:-1;
+    const x=hit.u*w+dir*(6+i%6+dt*(58+(i*47)%120)*hit.force);
+    g.globalAlpha=.78*(1-dt*gravity/(2*lift));
+    g.fillStyle=i%3?light:dark;
+    g.beginPath();g.arc(x,600-height,1.3+(i%4)*.68,0,Math.PI*2);g.fill()
+   }
+  }
+  g.globalAlpha=1
+ }
+ function paint(ctx,w,h,base,t,ball,shaped,weather,pan=0){
+  background(ctx,w,h,base);
+  if(current==='moon')procession(ctx,w,t,ball,shaped,weather,pan);
+  if(current==='water')bubbles(ctx,w,t)
+  if(impacts.length)particles(ctx,w,t)
+ }
+ return {select,prepare,paint,land,reset}
+})();
